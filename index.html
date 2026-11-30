@@ -62,7 +62,10 @@
     <!-- 單字：原本「進階工具 > 檢視所有單字庫」的內容 -->
     <section class="view" id="view-vocab">
       <div class="view-scroll">
-        <div class="section-title" style="margin-top: 0;">所有單字庫</div>
+        <div class="section-title" style="margin-top: 0; display: flex; justify-content: space-between; align-items: center;">
+          <span>所有單字庫</span>
+          <button class="action-btn" onclick="openVocabCreateModal()">＋ 新增單字庫</button>
+        </div>
         <div id="vocab-group-list"></div>
       </div>
     </section>
@@ -401,6 +404,44 @@
   </div>
 
   <!-- Modal 單元 Unit 列表 -->
+  <!-- Modal: 新增單字庫（建立空白單元，單字之後再輸入） -->
+  <div id="vocab-create-modal" class="modal-overlay">
+    <div class="modal-content">
+      <div class="modal-header">
+        <div class="modal-title">新增單字庫</div>
+        <button class="close-btn" onclick="closeModal('vocab-create-modal')">X</button>
+      </div>
+
+      <div class="form-divider"></div>
+
+      <div class="form-group">
+        <label>單字庫名稱</label>
+        <input type="text" id="vocab-create-name" placeholder="例如：N3 核心單字">
+      </div>
+
+      <div style="display:flex; gap:10px; margin-bottom: 15px;">
+        <div class="form-group" style="flex:1; margin-bottom: 0;">
+          <label>起始單元</label>
+          <input type="number" id="vocab-create-start" value="1" min="1">
+        </div>
+        <div class="form-group" style="flex:1; margin-bottom: 0;">
+          <label>新增單元數</label>
+          <input type="number" id="vocab-create-count" value="5" min="1">
+        </div>
+      </div>
+
+      <div class="form-group">
+        <label>顯示字體</label>
+        <select id="vocab-create-font">
+          <option value="default">預設字體 (思源宋體)</option>
+          <option value="jp">日本字體 (Noto Sans JP)</option>
+        </select>
+      </div>
+
+      <button class="primary-btn" onclick="saveNewVocabBank()">新增單字庫</button>
+    </div>
+  </div>
+
   <div id="vocab-units-modal" class="modal-overlay">
     <div class="modal-content" style="display: flex; flex-direction: column; max-height: 90vh; height: 90vh;">
       <div style="display:flex; justify-content:space-between; align-items:center;">

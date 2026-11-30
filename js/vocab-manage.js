@@ -715,6 +715,54 @@ function renderVocabManager() {
     });
 }
 
+// 「單字」畫面 → 新增單字庫：一次建立多個空白單元，單字之後再到單元裡輸入
+function openVocabCreateModal() {
+    document.getElementById('vocab-create-name').value = '';
+    document.getElementById('vocab-create-start').value = 1;
+    document.getElementById('vocab-create-count').value = 5;
+    document.getElementById('vocab-create-font').value = 'default';
+    openModal('vocab-create-modal');
+}
+
+function saveNewVocabBank() {
+    const name = document.getElementById('vocab-create-name').value.trim();
+    const start = parseInt(document.getElementById('vocab-create-start').value, 10);
+    const count = parseInt(document.getElementById('vocab-create-count').value, 10);
+    const font = document.getElementById('vocab-create-font').value || 'default';
+
+    if (!name) return alert('請輸入單字庫名稱');
+    if (!Number.isInteger(start) || start < 1) return alert('起始單元請輸入 1 以上的整數');
+    if (!Number.isInteger(count) || count < 1) return alert('新增單元數請輸入 1 以上的整數');
+    if (count > 200) return alert('一次最多新增 200 個單元');
+
+    // 已有同名的單字庫就把單元加進去（方便之後續增單元），否則開一個新的
+    const existingGroup = vocabBanks.find(g => g.groupName === name);
+    const groupId = existingGroup ? existingGroup.groupId : 'G_' + Date.now().toString();
+
+    let added = 0;
+    let skipped = 0;
+    for (let u = start; u < start + count; u++) {
+        const unitName = `${name} ${u}`;   // 命名規則與「新增計畫」相同，之後建計畫時會自動對上
+        if (findUnitByName(unitName)) { skipped++; continue; }
+        doublePush(vocabBanks, {
+            groupId: groupId,
+            groupName: name,
+            id: crypto.randomUUID ? crypto.randomUUID() : (Date.now().toString() + Math.random().toString()),
+            name: unitName,
+            words: [],
+            vocabFont: font
+        });
+        added++;
+    }
+
+    if (added === 0) return alert('這些單元都已經存在，沒有新增任何單元');
+
+    saveVocabBanks();
+    closeModal('vocab-create-modal');
+    renderVocabManager();
+    if (skipped > 0) alert(`已新增 ${added} 個單元，另有 ${skipped} 個同名單元已存在而略過。`);
+}
+
 // 第二層：某主題底下的單元列表
 function openVocabUnitsModal(groupId) {
     currentSelectedGroupId = groupId;

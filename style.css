@@ -813,7 +813,7 @@ body, .header-area, .calendar-head, .bottom-nav, .today-card, .modal-content, .t
 .modal-overlay.active .modal-content { animation: sheetIn .4s cubic-bezier(.2,.9,.25,1.08); }
 .modal-overlay.closing { animation: overlayOut .18s ease forwards; }
 .modal-overlay.closing .modal-content { animation: sheetOut .18s ease-in forwards; }
-.stagger > .task-item, .stagger > .vocab-item-row {
+.stagger > .task-item, .stagger > .vocab-item-row, .stagger > .task-group {
     animation: itemIn .34s cubic-bezier(.2,.8,.3,1) both; animation-delay: calc(var(--i, 0) * 45ms);
 }
 .task-item.just-done { animation: donePop .45s ease, doneGlow .7s ease-out; }
@@ -825,3 +825,21 @@ body.no-anim *, body.no-anim *::before, body.no-anim *::after { animation: none 
 @media (prefers-reduced-motion: reduce) {
     *, *::before, *::after { animation: none !important; transition: none !important; }
 }
+
+/* 同一天、同一個系列（groupId）的計畫合併成一張卡，下方的箭頭黏在卡片上，可展開 */
+.task-group { display: flex; flex-direction: column; }
+.task-group-head { cursor: pointer; border-radius: 12px 12px 0 0; }
+.task-group.all-done .task-group-head .task-title { text-decoration: none; }
+.task-group-toggle {
+    width: 100%; padding: 4px 0; border: none; border-left: 4px solid var(--primary);
+    border-top: 1px solid var(--border); border-radius: 0 0 12px 12px;
+    background: var(--bg); color: var(--sub-text); font-size: .85rem; line-height: 1; cursor: pointer;
+}
+.task-group.all-done .task-group-toggle { opacity: .82; }
+.task-group-toggle span { display: inline-block; transition: transform .2s ease; }
+.task-group.open .task-group-toggle span { transform: rotate(180deg); }
+.task-group-body {
+    display: none; flex-direction: column; gap: 8px; margin-top: 8px;
+    padding-left: 10px; border-left: 2px dashed var(--border);
+}
+.task-group.open .task-group-body { display: flex; animation: itemIn .28s cubic-bezier(.2,.8,.3,1); }

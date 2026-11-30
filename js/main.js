@@ -349,8 +349,64 @@ function toggleFormFields() {
 }
 
 // 任務列表 HTML（日期視窗與「今天」畫面共用）；draggable 為 true 時才綁定長按拖曳（只有日期視窗能拖到別天）
+// 目前展開中的合併計畫（key = 日期|groupId），重新渲染後維持展開
+const expandedTaskGroups = new Set();
+
+function toggleTaskGroup(el) {
+    if (!el) return;
+    const key = el.dataset.gkey;
+    const open = !expandedTaskGroups.has(key);
+    if (open) expandedTaskGroups.add(key); else expandedTaskGroups.delete(key);
+    // 同一組可能同時出現在「今天」和日期視窗，一起切換
+    document.querySelectorAll('.task-group').forEach(g => {
+        if (g.dataset.gkey === key) g.classList.toggle('open', open);
+    });
+}
+
+// 同一天、同一個系列（groupId）有兩個以上的計畫時，合併成一張卡，下方的箭頭可展開
 function buildTaskItemsHtml(dayTasks, draggable) {
-    return dayTasks.map((t, i) => {
+    const entries = [];
+    const groupEntries = new Map();
+    dayTasks.forEach(t => {
+        if (!t.groupId) { entries.push({ items: [t] }); return; }
+        let g = groupEntries.get(t.groupId);
+        if (!g) { g = { groupId: t.groupId, items: [] }; groupEntries.set(t.groupId, g); entries.push(g); }
+        g.items.push(t);
+    });
+    return entries.map((entry, i) => (
+        entry.items.length < 2
+            ? renderSingleTaskItem(entry.items[0], i, draggable)
+            : renderTaskGroup(entry, i, draggable)
+    )).join('');
+}
+
+function renderTaskGroup(entry, i, draggable) {
+    const items = entry.items;
+    const key = `${items[0].dueDate}|${entry.groupId}`;
+    const name = (items.find(t => t.groupName) || {}).groupName || items[0].title;
+    const total = items.length;
+    const done = items.filter(t => t.isCompleted).length;
+    const allDone = done === total;
+    const weightSum = items.reduce((s, t) => s + (Number(t.weight) || 0), 0);
+    const color = items[0].color;
+    const open = expandedTaskGroups.has(key);
+    const children = items.map((t, j) => renderSingleTaskItem(t, j, draggable)).join('');
+
+    return `
+    <div class="task-group ${open ? 'open' : ''} ${allDone ? 'all-done' : ''}" data-gkey="${escapeHtml(key)}" style="--i:${i}">
+        <div class="task-item task-group-head ${allDone ? 'completed' : ''}" style="border-left-color: ${color}" onclick="toggleTaskGroup(this.closest('.task-group'))">
+            <div class="task-info">
+                <div class="task-title">${escapeHtml(name)}</div>
+                <div class="task-meta">${total} 個計畫 | 已完成 ${done}/${total} | 負荷: ${weightSum}</div>
+            </div>
+        </div>
+        <button class="task-group-toggle" style="border-left-color: ${color}" onclick="toggleTaskGroup(this.closest('.task-group'))" aria-label="展開或收合"><span>▾</span></button>
+        <div class="task-group-body">${children}</div>
+    </div>
+    `;
+}
+
+function renderSingleTaskItem(t, i, draggable) {
     let badge = t.type === 'exam' ? '[警戒] 考試' : (t.type === 'periodic' ? `[階段 ${t.stage}]` : '[讀書]');
     let colorStyle = t.type !== 'exam' ? t.color : 'var(--exam-red)';
     const dragAttrs = draggable
@@ -372,7 +428,6 @@ function buildTaskItemsHtml(dayTasks, draggable) {
         </div>
     </div>
     `;
-    }).join('');
 }
 
 function renderTaskList(dateStr) {
