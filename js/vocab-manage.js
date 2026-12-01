@@ -73,6 +73,17 @@ function syncVocabModeControls(group) {
 
     const targetRow = document.getElementById('vocab-spell-target-row');
     if (targetRow) targetRow.classList.toggle('hidden', !(mode === 'spelling' || mode === 'mixed'));
+
+    const flipBtn = document.getElementById('vocab-autoflip-btn');
+    if (flipBtn) flipBtn.textContent = (group && group.autoFlip) ? '開啟：答題後翻到背面' : '關閉';
+}
+
+function changeVocabAutoFlip() {
+    const group = vocabBanks.find(g => g.groupId === currentSelectedGroupId);
+    if (!group) return;
+    group.autoFlip = !group.autoFlip;
+    saveVocabBanks();
+    syncVocabModeControls(group);
 }
 
 // 「單字」畫面 > 單字庫 > 單元列表上方的下拉選單

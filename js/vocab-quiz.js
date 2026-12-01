@@ -90,7 +90,8 @@ function getQuizSettings(task) {
         mixed: (mode === 'mixed'),
         choice: (mode === 'choice' || mode === 'mixed'),
         spell: (mode === 'spelling' || mode === 'mixed'),
-        spellTarget: getGroupSpellTarget(group)
+        spellTarget: getGroupSpellTarget(group),
+        autoFlip: !!(group && group.autoFlip)   // 答題後單字卡自動翻到背面
     };
 }
 
@@ -324,6 +325,7 @@ function startQuizSession(task) {
     activeQuizSession = {
         taskId: task.id,
         practice: !!task.isPractice,
+        autoFlip: settings.autoFlip,
         vocabFont: (bank && bank.vocabFont) || 'default',
         settings: settings,
         pool: getQuizPool(task, entries),
@@ -512,7 +514,7 @@ function showQuizQuestion() {
     }
 
     // 答題後才會出現的一般單字卡：預設翻在正面（單字）
-    document.getElementById('quiz-flashcard').classList.remove('is-flipped');
+    document.getElementById('quiz-flashcard').classList.toggle('is-flipped', !!s.autoFlip);
     renderFlashcardContent(q.entry, s.vocabFont, QUIZ_FLASHCARD_IDS);
 
     document.getElementById('quiz-next-btn').classList.add('hidden');

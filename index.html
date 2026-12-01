@@ -471,6 +471,11 @@
           </div>
           <div style="font-size: 0.75rem; opacity: 0.6; margin-top: 4px;">拼單字：看意思，輸入單字。拼讀音：看單字，輸入讀音。</div>
         </div>
+        <!-- 答題後單字卡自動翻到背面（只影響選擇題 / 拼寫 / 混合模式的測驗） -->
+        <div style="display: flex; align-items: center; gap: 8px; margin-top: 8px;">
+          <label style="display: inline; margin: 0; white-space: nowrap;">答題後自動翻面</label>
+          <button id="vocab-autoflip-btn" class="action-btn" onclick="changeVocabAutoFlip()" style="flex: 1;">關閉</button>
+        </div>
         <div style="font-size: 0.75rem; opacity: 0.6; margin-top: 4px;">此設定套用到這個單字庫底下的所有單元。</div>
       </div>
 

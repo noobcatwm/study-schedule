@@ -843,3 +843,6 @@ body.no-anim *, body.no-anim *::before, body.no-anim *::after { animation: none 
     padding-left: 10px; border-left: 2px dashed var(--border);
 }
 .task-group.open .task-group-body { display: flex; animation: itemIn .28s cubic-bezier(.2,.8,.3,1); }
+
+/* 關閉 Safari 連點兩下放大（保留一般點擊與捲動） */
+html, body, button, input, select, textarea { touch-action: manipulation; }
