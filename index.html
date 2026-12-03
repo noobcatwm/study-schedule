@@ -281,7 +281,8 @@
     </p>
 
     <!-- 欄位標題行 -->
-    <div id="vocab-input-header" style="display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.4fr) 34px; gap: 6px; margin-bottom: 5px; font-weight: bold; font-size: 0.85rem; opacity: 0.8;">
+    <div id="vocab-input-header" style="display: grid; grid-template-columns: 30px minmax(0, 1fr) minmax(0, 1.4fr) 34px; gap: 6px; margin-bottom: 5px; font-weight: bold; font-size: 0.85rem; opacity: 0.8;">
+      <div></div>
       <div style="flex: 1;">單字 (必填)</div>
       <div style="flex: 1.4;">意思</div>
       <div style="width: 34px;"></div>
@@ -470,6 +471,14 @@
             </select>
           </div>
           <div style="font-size: 0.75rem; opacity: 0.6; margin-top: 4px;">拼單字：看意思，輸入單字。拼讀音：看單字，輸入讀音。</div>
+          <div style="display: flex; align-items: center; gap: 8px; margin-top: 8px;">
+            <label for="vocab-spell-difficulty-select" style="display: inline; margin: 0; white-space: nowrap;">拼寫難度</label>
+            <select id="vocab-spell-difficulty-select" onchange="changeVocabSpellDifficulty()" style="flex: 1; padding: 6px 8px; border-radius: 6px; background: var(--bg); color: var(--text); border: 1px solid var(--border);">
+              <option value="easy">簡單（顯示較多字母提示）</option>
+              <option value="hard">困難（只顯示首尾）</option>
+            </select>
+          </div>
+          <div style="font-size: 0.75rem; opacity: 0.6; margin-top: 4px;">難度控制拼單字題目的字母提示；拼讀音沒有字母提示，不受影響。</div>
         </div>
         <!-- 答題後單字卡自動翻到背面（只影響選擇題 / 拼寫 / 混合模式的測驗） -->
         <div style="display: flex; align-items: center; gap: 8px; margin-top: 8px;">
@@ -502,7 +511,8 @@
       </div>
       
       <!-- 欄位標題提示 -->
-      <div id="vocab-detail-header" style="display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.4fr) 34px; gap: 6px; font-size: 0.8rem; opacity: 0.7; padding: 0 9px; margin-bottom: 4px;">
+      <div id="vocab-detail-header" style="display: grid; grid-template-columns: 30px minmax(0, 1fr) minmax(0, 1.4fr) 34px; gap: 6px; font-size: 0.8rem; opacity: 0.7; padding: 0 9px; margin-bottom: 4px;">
+        <div></div>
         <div style="flex: 1;">單字</div>
         <div style="flex: 1.4;">意思</div>
         <div style="width: 34px;"></div>

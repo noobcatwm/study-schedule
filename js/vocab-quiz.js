@@ -91,6 +91,7 @@ function getQuizSettings(task) {
         choice: (mode === 'choice' || mode === 'mixed'),
         spell: (mode === 'spelling' || mode === 'mixed'),
         spellTarget: getGroupSpellTarget(group),
+        spellDifficulty: getGroupSpellDifficulty(group),
         autoFlip: !!(group && group.autoFlip)   // 答題後單字卡自動翻到背面
     };
 }
@@ -386,12 +387,14 @@ function quizOptionHtml(option, question, vocabFont) {
 // 拼單字的提示（顯示在題目文字的下一行）：
 //   字數 <= 3：第一個字；字數 <= 6：前後各一個字；其餘：前後各兩個字。
 //   中間固定以三個底線代替，後面括號標示字數。例如 international → in___al (13)
-function buildSpellHint(word) {
+// 困難：只顯示首尾各一個字；字數 <= 3 只顯示第一個字。
+function buildSpellHint(word, difficulty) {
     const chars = Array.from(String(word ?? ''));
     const len = chars.length;
     if (len === 0) return '';
-    const head = len <= 6 ? 1 : 2;
-    const tail = len <= 3 ? 0 : (len <= 6 ? 1 : 2);
+    const hard = (difficulty === 'hard');
+    const head = (hard || len <= 6) ? 1 : 2;
+    const tail = len <= 3 ? 0 : ((hard || len <= 6) ? 1 : 2);
     if (len <= head + tail) return `${chars.join('')} (${len})`;   // 沒有可隱藏的字（例如單一字元）
     return `${chars.slice(0, head).join('')}___${tail > 0 ? chars.slice(len - tail).join('') : ''} (${len})`;
 }
@@ -447,7 +450,8 @@ function renderSpellHint(q, textEl, vocabFont) {
     }
 
     hintEl.className = textEl.className;                 // 與題目相同的樣式（字型、粗細、斷行）
-    hintEl.innerHTML = parseMixedFontText(buildSpellHint(q.entry.word), vocabFont);
+    const difficulty = (activeQuizSession && activeQuizSession.settings) ? activeQuizSession.settings.spellDifficulty : 'easy';
+    hintEl.innerHTML = parseMixedFontText(buildSpellHint(q.entry.word, difficulty), vocabFont);
     hintEl.style.display = '';
     hintEl.style.fontSize = textEl.style.fontSize;       // 與題目縮放後的字級一致
 }

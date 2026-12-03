@@ -325,7 +325,7 @@ body {
 /* 直排檢視：單字 | 意思 | 刪除鈕。欄寬與欄位標題列使用同一組 grid 定義，確保對齊 */
 .vocab-row {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) minmax(0, 1.4fr) 34px;
+  grid-template-columns: 30px minmax(0, 1fr) minmax(0, 1.4fr) 34px;
   gap: 6px;
   align-items: start;
 }
@@ -382,7 +382,7 @@ body {
 }
 .layout-stack .vocab-row .vocab-del-btn {
   position: absolute;
-  top: 14px;   /* 垂直置中於單字欄 */
+  top: 36px;   /* 垂直置中於單字欄（上方多了一行編號） */
   right: 14px;
   width: 30px;
   height: 30px;
@@ -846,3 +846,17 @@ body.no-anim *, body.no-anim *::before, body.no-anim *::after { animation: none 
 
 /* 關閉 Safari 連點兩下放大（保留一般點擊與捲動） */
 html, body, button, input, select, textarea { touch-action: manipulation; }
+
+/* 單字編號：依列順序自動 1. 2. 3.（直排：獨立一欄；橫排：卡片最上方一行） */
+#vocab-input-rows-container, #vocab-rows-container { counter-reset: vocab-n; }
+.vocab-row { counter-increment: vocab-n; }
+.vocab-row-num {
+  display: flex; align-items: center; justify-content: flex-end;
+  height: 34px; padding-right: 2px;
+  font-size: 0.8rem; font-weight: bold; color: var(--sub-text);
+  user-select: none;
+}
+.vocab-row-num::before { content: counter(vocab-n) "."; }
+.layout-stack .vocab-row .vocab-row-num {
+  display: block; height: 16px; line-height: 16px; padding: 0; text-align: left;
+}

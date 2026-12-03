@@ -48,6 +48,11 @@ function getGroupSpellTarget(group) {
     return (group && group.spellTarget === 'reading') ? 'reading' : 'word';
 }
 
+// 拼單字的提示難度：easy 簡單（預設）| hard 困難
+function getGroupSpellDifficulty(group) {
+    return (group && group.spellDifficulty === 'hard') ? 'hard' : 'easy';
+}
+
 function getVocabModeForTask(task) {
     return getGroupStudyMode(findGroupByUnitId(task.vocabBankId));
 }
@@ -57,8 +62,9 @@ function describeVocabMode(group) {
     const mode = getGroupStudyMode(group);
     const target = getGroupSpellTarget(group) === 'reading' ? '讀音' : '單字';
     if (mode === 'choice') return '選擇題';
-    if (mode === 'spelling') return `拼寫（拼${target}）`;
-    if (mode === 'mixed') return `混合（選擇題＋拼${target}）`;
+    const hard = (getGroupSpellDifficulty(group) === 'hard') ? '・困難' : '';
+    if (mode === 'spelling') return `拼寫（拼${target}${hard}）`;
+    if (mode === 'mixed') return `混合（選擇題＋拼${target}${hard}）`;
     return '單字卡';
 }
 
@@ -71,11 +77,23 @@ function syncVocabModeControls(group) {
     const targetSelect = document.getElementById('vocab-spell-target-select');
     if (targetSelect) targetSelect.value = getGroupSpellTarget(group);
 
+    const difficultySelect = document.getElementById('vocab-spell-difficulty-select');
+    if (difficultySelect) difficultySelect.value = getGroupSpellDifficulty(group);
+
     const targetRow = document.getElementById('vocab-spell-target-row');
     if (targetRow) targetRow.classList.toggle('hidden', !(mode === 'spelling' || mode === 'mixed'));
 
     const flipBtn = document.getElementById('vocab-autoflip-btn');
     if (flipBtn) flipBtn.textContent = (group && group.autoFlip) ? '開啟：答題後翻到背面' : '關閉';
+}
+
+function changeVocabSpellDifficulty() {
+    const group = vocabBanks.find(g => g.groupId === currentSelectedGroupId);
+    if (!group) return;
+    group.spellDifficulty = (document.getElementById('vocab-spell-difficulty-select').value === 'hard') ? 'hard' : 'easy';
+    saveVocabBanks();
+    syncVocabModeControls(group);
+    renderVocabManager();
 }
 
 function changeVocabAutoFlip() {
@@ -273,6 +291,12 @@ function addVocabRow(word = '', meaning = '', reading = '', containerId = 'vocab
     delBtn.textContent = '✕';
     delBtn.onclick = () => row.remove();
 
+    // 編號（1. 2. 3.）由 CSS counter 依列順序自動產生，新增 / 刪除單字後會自動重排
+    const numEl = document.createElement('div');
+    numEl.className = 'vocab-row-num';
+    numEl.setAttribute('aria-hidden', 'true');
+
+    row.appendChild(numEl);
     row.appendChild(wordInput);
     row.appendChild(meaningsEl);
     row.appendChild(readingInput);
