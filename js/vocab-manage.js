@@ -10,6 +10,8 @@ let currentSelectedGroupId = null; // 單字庫管理：目前選中的主題 gr
 // 取得任務對應的單字
 // ------------------------------------------
 function getWordsForTask(task) {
+    // 錯題本複習：直接給定單字清單
+    if (task.customWords) return task.customWords;
     // 待複習單字任務：直接使用自己的 unlearnedWords
     if (task.type === 'vocab_review') {
         return task.unlearnedWords || [];
@@ -447,7 +449,7 @@ function launchVocabSession(task) {
         unlearnedWords: ensureUpgradedWords(wordsList),
         unlearnedNext: [],
         currentIndex: 0,
-        vocabFont: (bank && bank.vocabFont) || 'default'
+        vocabFont: task.vocabFont || (bank && bank.vocabFont) || 'default'
     };
 
     openModal('vocab-flashcard-modal');
@@ -560,7 +562,43 @@ function renderFlashcardContent(entry, vocabFont, ids = FLASHCARD_IDS) {
     }
 
     const card = document.getElementById(ids.card);
-    if (card) card.classList.toggle('font-jp', vocabFont === 'jp');
+    if (card) {
+        card.classList.toggle('font-jp', vocabFont === 'jp');
+        // 發音按鈕要念的內容
+        card.dataset.speakWord = item.word || '';
+        card.dataset.speakFont = vocabFont || 'default';
+    }
+}
+
+// ------------------------------------------
+// 單字發音（瀏覽器內建語音，不需網路與額外檔案）
+// ------------------------------------------
+// 依內容判斷語言：有假名 → 日文；日文字體的單字庫裡只有漢字 → 日文；只有漢字 → 中文；其他 → 英文
+function guessSpeechLang(text, vocabFont) {
+    if (/[\u3040-\u30ff]/.test(text)) return 'ja-JP';
+    if (/[\u4e00-\u9fff]/.test(text)) return vocabFont === 'jp' ? 'ja-JP' : 'zh-TW';
+    return 'en-US';
+}
+
+function speakText(text, vocabFont) {
+    if (!('speechSynthesis' in window) || !text) return;
+    const synth = window.speechSynthesis;
+    synth.cancel();
+    const u = new SpeechSynthesisUtterance(text);
+    u.lang = guessSpeechLang(text, vocabFont);
+    u.rate = 0.9;
+    synth.speak(u);
+}
+
+function speakFromCard(event, cardId) {
+    event.stopPropagation();   // 不要觸發卡片翻面
+    const card = document.getElementById(cardId);
+    if (card) speakText(card.dataset.speakWord, card.dataset.speakFont);
+}
+
+// 這個瀏覽器不支援語音就把按鈕藏起來
+if (!('speechSynthesis' in window)) {
+    document.querySelectorAll('.speak-btn').forEach(b => { b.style.display = 'none'; });
 }
 
 function updateCardDOMContent() {
@@ -585,6 +623,8 @@ function renderMeaningsHtml(meanings, vocabFont) {
 function answerVocab(isKnown) {
     const session = activeVocabSession;
     if (!session || session.currentIndex >= session.unlearnedWords.length) return;
+
+    recordWordResult(session.unlearnedWords[session.currentIndex], isKnown);   // 錯題本
 
     if (!isKnown) {
         session.unlearnedNext.push(session.unlearnedWords[session.currentIndex]);
@@ -725,6 +765,8 @@ function renderVocabManager() {
     const listContainer = document.getElementById('vocab-group-list');
     if (!listContainer) return;
     listContainer.innerHTML = '';
+    updateWrongBookButton();
+    onVocabSearch();
 
     if (vocabBanks.length === 0) {
         listContainer.innerHTML = '<p style="text-align:center; opacity:0.5; padding: 20px 0;">目前沒有任何單字庫</p>';
@@ -987,3 +1029,294 @@ function changeVocabGroupFont() {
 
 // 載入時套用上次選擇的版面
 applyVocabLayout();
+
+
+// ==========================================
+// 批次貼上單字
+// 每行一個單字；欄位用 Tab 或 | 分隔：單字 | 意思 | 讀音 | 補充；多個意思用 ； 或 ; 分隔
+// ==========================================
+let vocabPasteContainerId = null;
+
+function parseVocabPaste(text) {
+    const result = [];
+    String(text ?? '').split(/\r?\n/).forEach(line => {
+        if (!line.trim()) return;
+        const parts = line.split(/\t|\||｜/).map(p => p.trim());
+        const word = parts[0] || '';
+        const meanings = (parts[1] || '').split(/[;；]/).map(m => m.trim()).filter(m => m !== '');
+        const reading = parts[2] || '';
+        const note = parts.slice(3).join(' ').trim();
+        if (word || meanings.length || reading || note) result.push({ word, meanings, reading, note });
+    });
+    return result;
+}
+
+function openVocabPaste(containerId) {
+    vocabPasteContainerId = containerId;
+    document.getElementById('vocab-paste-text').value = '';
+    updateVocabPastePreview();
+    openModal('vocab-paste-modal');
+}
+
+function updateVocabPastePreview() {
+    const n = parseVocabPaste(document.getElementById('vocab-paste-text').value).length;
+    document.getElementById('vocab-paste-preview').textContent = n > 0 ? `將加入 ${n} 個單字` : '貼上內容後，這裡會顯示將加入的單字數';
+}
+
+function confirmVocabPaste() {
+    const list = parseVocabPaste(document.getElementById('vocab-paste-text').value);
+    if (list.length === 0) return alert('沒有可以加入的單字');
+    const container = document.getElementById(vocabPasteContainerId);
+    if (!container) return;
+
+    // 先把完全空白的列拿掉（例如剛開啟時預設的那一行空白）
+    container.querySelectorAll('.vocab-row').forEach(row => {
+        const empty = Array.from(row.querySelectorAll('.vocab-field')).every(f => !f.value.trim());
+        if (empty) row.remove();
+    });
+
+    let firstRow = null;
+    list.forEach(w => {
+        const row = addVocabRow(w.word, w.meanings, w.reading, vocabPasteContainerId, w.note);
+        if (!firstRow) firstRow = row;
+    });
+
+    closeModal('vocab-paste-modal');
+    if (firstRow) firstRow.scrollIntoView({ block: 'nearest' });
+    refreshVocabTextareas();
+}
+
+// ==========================================
+// 錯題本
+// 單字答錯（選擇題 / 拼寫 / 單字卡「不熟」）就累計；之後連續答對 3 次自動移出。
+// 只記單字編號與次數，單字內容永遠讀單字庫目前的版本。
+// ==========================================
+const DB_WRONGBOOK = `wrongBook_${DB_VERSION}`;
+const WRONGBOOK_CLEAR_STREAK = 3;
+
+function getWrongBook() {
+    try {
+        const o = JSON.parse(localStorage.getItem(DB_WRONGBOOK) || '{}');
+        return (o && typeof o === 'object' && !Array.isArray(o)) ? o : {};
+    } catch (e) {
+        return {};
+    }
+}
+
+function saveWrongBook(book) {
+    localStorage.setItem(DB_WRONGBOOK, JSON.stringify(book));
+}
+
+function recordWordResult(entry, isCorrect) {
+    if (!entry || !entry.id) return;
+    const book = getWrongBook();
+    let e = book[entry.id];
+    if (!isCorrect) {
+        e = e || { count: 0, streak: 0, last: 0 };
+        e.count++;
+        e.streak = 0;
+        e.last = Date.now();
+        book[entry.id] = e;
+    } else {
+        if (!e) return;   // 沒答錯過的單字不用記
+        e.streak = (e.streak || 0) + 1;
+        if (e.streak >= WRONGBOOK_CLEAR_STREAK) delete book[entry.id];
+    }
+    saveWrongBook(book);
+    updateWrongBookButton();
+}
+
+// 依單字編號到單字庫找出單字、所在單元與主題
+function findWordInBanks(wordId) {
+    for (const group of vocabBanks) {
+        for (const unit of (group.units || [])) {
+            const w = (unit.words || []).find(x => x.id === wordId);
+            if (w) return { word: normalizeWordEntry(w), unit, group };
+        }
+    }
+    return null;
+}
+
+// 錯題本目前的內容（已刪除的單字順便清掉），錯得多、最近錯的排前面
+function getWrongBookItems() {
+    const book = getWrongBook();
+    const items = [];
+    let pruned = false;
+    Object.keys(book).forEach(id => {
+        const found = findWordInBanks(id);
+        if (!found) { delete book[id]; pruned = true; return; }
+        items.push({ id, stat: book[id], ...found });
+    });
+    if (pruned) saveWrongBook(book);
+    items.sort((a, b) => (b.stat.count - a.stat.count) || (b.stat.last - a.stat.last));
+    return items;
+}
+
+function updateWrongBookButton() {
+    const btn = document.getElementById('wrongbook-btn');
+    if (!btn) return;
+    const n = Object.keys(getWrongBook()).length;
+    btn.textContent = n > 0 ? `錯題本（${n}）` : '錯題本';
+}
+
+function openWrongBookModal() {
+    renderWrongBookList();
+    openModal('wrongbook-modal');
+}
+
+function renderWrongBookList() {
+    const items = getWrongBookItems();
+    const listEl = document.getElementById('wrongbook-list');
+    const startBtn = document.getElementById('wrongbook-start-btn');
+    const clearBtn = document.getElementById('wrongbook-clear-btn');
+    updateWrongBookButton();
+
+    startBtn.disabled = clearBtn.disabled = (items.length === 0);
+    startBtn.textContent = items.length > 0 ? `開始複習（${items.length} 個）` : '開始複習';
+
+    if (items.length === 0) {
+        listEl.innerHTML = '<p style="text-align:center; opacity:0.5; padding: 20px 0;">錯題本是空的。答錯的單字會自動記在這裡。</p>';
+        return;
+    }
+
+    listEl.innerHTML = items.map(it => {
+        const meaning = it.word.meanings.join('；');
+        return `
+        <div class="vocab-item-row" style="flex-direction: column; align-items: stretch; gap: 6px;">
+            <div style="display: flex; justify-content: space-between; align-items: flex-start; gap: 10px;">
+                <div style="min-width: 0; overflow-wrap: anywhere;">
+                    <strong>${escapeHtml(it.word.word)}</strong>
+                    <span style="opacity: 0.8; margin-left: 6px;">${escapeHtml(meaning)}</span>
+                </div>
+                <button class="action-btn delete-btn" style="flex-shrink: 0;" onclick="removeFromWrongBook('${escapeHtml(it.id)}')">移除</button>
+            </div>
+            <div style="font-size: 0.78rem; opacity: 0.7;">答錯 ${it.stat.count} 次 ・ 連續答對 ${it.stat.streak || 0}/${WRONGBOOK_CLEAR_STREAK} ・ ${escapeHtml(it.group.groupName || '')} › ${escapeHtml(it.unit.name || '')}</div>
+        </div>`;
+    }).join('');
+}
+
+function removeFromWrongBook(wordId) {
+    const book = getWrongBook();
+    delete book[wordId];
+    saveWrongBook(book);
+    renderWrongBookList();
+}
+
+function clearWrongBook() {
+    if (!confirm('確定要清空整個錯題本嗎？（單字庫裡的單字不會被刪除）')) return;
+    saveWrongBook({});
+    renderWrongBookList();
+}
+
+// 用錯題本的單字開始測驗：依「錯題最多的主題」的學習模式出題，選擇題的干擾選項取自這些單字所屬的主題
+function startWrongBookReview() {
+    const items = getWrongBookItems();
+    if (items.length === 0) return alert('錯題本是空的');
+
+    const groupCount = new Map();
+    const fontCount = new Map();
+    items.forEach(it => {
+        groupCount.set(it.group, (groupCount.get(it.group) || 0) + 1);
+        const f = it.unit.vocabFont || 'default';
+        fontCount.set(f, (fontCount.get(f) || 0) + 1);
+    });
+    const topGroup = [...groupCount.entries()].sort((a, b) => b[1] - a[1])[0][0];
+    const topFont = [...fontCount.entries()].sort((a, b) => b[1] - a[1])[0][0];
+
+    const pool = [];
+    const seen = new Set();
+    groupCount.forEach((_, group) => {
+        (group.units || []).forEach(unit => {
+            normalizeWords(unit.words || []).forEach(w => {
+                if (!seen.has(w.id)) { seen.add(w.id); pool.push(w); }
+            });
+        });
+    });
+
+    closeModal('wrongbook-modal');
+    // 確保測驗視窗疊在其他視窗之上
+    ['vocab-flashcard-modal', 'vocab-quiz-modal'].forEach(id => {
+        const el = document.getElementById(id);
+        if (el) document.body.appendChild(el);
+    });
+
+    launchVocabSession({
+        id: null,
+        isPractice: true,
+        type: 'practice',
+        vocabBankId: (topGroup.units && topGroup.units[0]) ? topGroup.units[0].id : null,   // 用來取得學習模式設定
+        vocabFont: topFont,
+        customWords: items.map(it => it.word),
+        poolWords: pool
+    });
+}
+
+// ==========================================
+// 單字搜尋（單字、意思、讀音、補充）
+// ==========================================
+function searchNorm(s) {
+    return String(s ?? '').normalize('NFKC').toLowerCase();
+}
+
+function onVocabSearch() {
+    const input = document.getElementById('vocab-search-input');
+    const listEl = document.getElementById('vocab-group-list');
+    const resEl = document.getElementById('vocab-search-results');
+    if (!input || !listEl || !resEl) return;
+
+    const q = searchNorm(input.value).trim();
+    if (!q) {
+        resEl.classList.add('hidden');
+        resEl.innerHTML = '';
+        listEl.classList.remove('hidden');
+        return;
+    }
+    listEl.classList.add('hidden');
+    resEl.classList.remove('hidden');
+
+    const LIMIT = 60;
+    const hits = [];
+    let total = 0;
+    vocabBanks.forEach(group => {
+        (group.units || []).forEach(unit => {
+            (unit.words || []).forEach(raw => {
+                const w = normalizeWordEntry(raw);
+                const hay = searchNorm([w.word, ...w.meanings, w.reading, w.note].join('\n'));
+                if (!hay.includes(q)) return;
+                total++;
+                if (hits.length < LIMIT) hits.push({ w, unit, group });
+            });
+        });
+    });
+
+    if (total === 0) {
+        resEl.innerHTML = '<p style="text-align:center; opacity:0.5; padding: 20px 0;">找不到符合的單字</p>';
+        return;
+    }
+
+    resEl.innerHTML = hits.map(h => `
+        <div class="vocab-item-row vocab-hit" style="flex-direction: column; align-items: stretch; gap: 4px; cursor: pointer;"
+             data-unit-id="${escapeHtml(h.unit.id)}" data-word-id="${escapeHtml(h.w.id)}" onclick="openVocabSearchHit(this)">
+            <div style="overflow-wrap: anywhere;">
+                <strong>${escapeHtml(h.w.word)}</strong>
+                <span style="opacity: 0.8; margin-left: 6px;">${escapeHtml(h.w.meanings.join('；'))}</span>
+            </div>
+            ${h.w.reading ? `<div style="font-size: 0.85rem; opacity: 0.75;">${escapeHtml(h.w.reading)}</div>` : ''}
+            <div style="font-size: 0.78rem; opacity: 0.65;">${escapeHtml(h.group.groupName || '')} › ${escapeHtml(h.unit.name || '')}</div>
+        </div>`).join('') +
+        (total > LIMIT ? `<p style="text-align:center; opacity:0.6; font-size:0.85rem;">共 ${total} 筆，只顯示前 ${LIMIT} 筆，請輸入更多字縮小範圍</p>` : '');
+}
+
+// 點搜尋結果：開啟該單元的編輯視窗，並捲到、閃一下那個單字
+function openVocabSearchHit(el) {
+    const unitId = el.dataset.unitId;
+    const wordId = el.dataset.wordId;
+    openVocabBankDetail(unitId);
+    const row = Array.from(document.querySelectorAll('#vocab-rows-container .vocab-row'))
+        .find(r => r.dataset.wordId === wordId);
+    if (row) {
+        row.scrollIntoView({ block: 'center' });
+        row.classList.add('vocab-row-flash');
+        setTimeout(() => row.classList.remove('vocab-row-flash'), 1800);
+    }
+}

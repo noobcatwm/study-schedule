@@ -18,7 +18,7 @@
     <div class="header-title">
       <span>排程行事曆</span> 
       <div style="display: flex; gap: 8px;">
-        <button class="tools-btn" onclick="openModal('help-modal')">說明</button>
+        <button class="tools-btn" onclick="openHelp()">說明</button>
         <button class="tools-btn" onclick="toggleTheme()" id="theme-btn">淺色</button>
         <button class="tools-btn" onclick="openToolsModal()">進階工具</button>
       </div>
@@ -64,9 +64,14 @@
       <div class="view-scroll">
         <div class="section-title" style="margin-top: 0; display: flex; justify-content: space-between; align-items: center;">
           <span>所有單字庫</span>
-          <button class="action-btn" onclick="openVocabCreateModal()">＋ 新增單字庫</button>
+          <div style="display: flex; gap: 8px;">
+            <button class="action-btn" id="wrongbook-btn" onclick="openWrongBookModal()">錯題本</button>
+            <button class="action-btn" onclick="openVocabCreateModal()">＋ 新增單字庫</button>
+          </div>
         </div>
+        <input type="search" id="vocab-search-input" class="vocab-search" placeholder="搜尋單字、意思、讀音或補充" oninput="onVocabSearch()">
         <div id="vocab-group-list"></div>
+        <div id="vocab-search-results" class="hidden"></div>
       </div>
     </section>
   </main>
@@ -78,28 +83,255 @@
     <button class="nav-btn" data-view="vocab" onclick="switchView('vocab')">單字</button>
   </nav>
 
-  <!-- Modal: 使用說明 -->
+  <!-- Modal: 使用說明（多頁） -->
   <div class="modal-overlay" id="help-modal">
     <div class="modal-content">
       <div class="modal-header">
-        <div class="modal-title">使用說明與小技巧</div>
+        <div class="modal-title">使用說明</div>
         <button class="close-btn" onclick="closeModal('help-modal')">X</button>
       </div>
-      
-      <div style="font-size: 0.9rem; line-height: 1.6; color: var(--text); display: flex; flex-direction: column; gap: 12px; margin-bottom: 20px;">
-        <div><strong>底部三個畫面：</strong>「今天」顯示今天的計畫，可直接打勾、開始背單字或新增計畫；「日曆」是完整的行事曆；「單字」可管理所有單字庫。最上方的標題與重大考試倒數在每個畫面都會保留。</div>
-        <div><strong>外觀：</strong>到「進階工具」可選擇三種配色（莫蘭迪、墨綠紙、靜謐藍紫），也可以關閉動畫效果。</div>
-        <div><strong>點擊日期格子：</strong>可檢視該日的計畫、新增任務、打勾完成或刪除。</div>
-        <div><strong>負荷力：</strong>畫面上方標註「日」到「六」的數字代表你該星期的「每日最大負荷量」。當系統自動排程時，會根據這天的剩餘負荷量來塞入任務；如果滿了，就會自動順延到下一天，確保你每天的任務量都在可負荷範圍內！</div>
-        <div><strong>間隔複習 (1-3-7-14-30)：</strong>根據「艾賓浩斯遺忘曲線」設計。當你新增此類任務時，系統會自動幫你在第 1、3、7、14、30 天安排複習任務，幫助你將短期記憶轉化為長期記憶，非常適合背單字。</div>
-        <div><strong>拉動任務欄：</strong>任務欄可長按拖動至欲更改日期的位置。</div>
-        <div><strong>輔助記憶單字：</strong>搭配單字書使用。第一階段輸入單字書內的單字，建議只挑選不會的，就能輕鬆複習。</div>
-        <div><strong>輸入單字：</strong>每個單字有四個欄位：單字、意思、讀音、補充。輸入視窗右上角可切換「直排檢視」（一個單字一行，只顯示單字與意思）與「橫排檢視」（四個欄位各一橫行，要輸入讀音與補充請用這個）。一字多義時，按「＋ 意思」可新增多個意思，刷單字時會分行並加上編號。補充欄可直接按 Enter 換行，刷單字時會照樣換行。</div>
-        <div><strong>單字庫與週期計畫：</strong>刪除週期計畫只會移除行事曆上的任務，單字庫會保留。要刪除單字庫，請到底部的「單字」畫面，可刪除整個單字庫或其中的單一單元。</div>
-        <div><strong>學習模式：</strong>到底部的「單字」畫面，點單字庫的「檢視單元」，可為每個單字庫選擇「單字卡」、「選擇題」、「拼寫」或「混合」（選擇題＋拼寫）。選擇題會把每個單字的每個意思各考兩次（看單字選意思、看意思選單字）。拼寫與混合模式可再選擇拼「單字」（看意思輸入單字，適合背英文）或拼「讀音」（看單字輸入讀音，適合背日文）。答錯的題目會在幾題之後再出現，答錯的單字也會加入待複習單字。</div>
-        <div><strong>階段性任務與複習系統：</strong>背單字任務會自動切分為多個階段，完成當前階段後，系統會自動生成帶有原單元名稱的「待複習單字」任務，請翻開單字書再看看吧！</div>
+
+      <div class="help-tabs" id="help-tabs">
+        <button class="help-tab active" data-page="start" onclick="showHelpPage('start')">快速上手</button>
+        <button class="help-tab" data-page="plan" onclick="showHelpPage('plan')">計畫與日曆</button>
+        <button class="help-tab" data-page="flow" onclick="showHelpPage('flow')">背單字流程</button>
+        <button class="help-tab" data-page="manage" onclick="showHelpPage('manage')">單字庫管理</button>
+        <button class="help-tab" data-page="quiz" onclick="showHelpPage('quiz')">測驗與錯題本</button>
+        <button class="help-tab" data-page="audio" onclick="showHelpPage('audio')">發音</button>
+        <button class="help-tab" data-page="backup" onclick="showHelpPage('backup')">備份與資料</button>
+        <button class="help-tab" data-page="faq" onclick="showHelpPage('faq')">常見問題</button>
       </div>
-      
+
+      <!-- 1. 快速上手 -->
+      <div class="help-page active" data-page="start">
+        <div>這是一個排讀書計畫、同時背單字的工具：計畫會依每天的負荷自動排進日曆，背單字會依遺忘曲線自動安排複習。</div>
+
+        <h4>底部三個畫面</h4>
+        <ul>
+          <li><b>今天</b>：今天的計畫（含逾期未完成的），可直接打勾、輸入單字、開始背單字或新增計畫。</li>
+          <li><b>日曆</b>：完整的行事曆，點日期格子可查看、新增或調整那一天。</li>
+          <li><b>單字</b>：管理所有單字庫、搜尋單字、使用錯題本。</li>
+        </ul>
+        <div>最上方的標題列有「說明」、淺色／深色切換、「進階工具」；重大考試的倒數橫幅在每個畫面都會保留。</div>
+
+        <h4>建議的使用流程</h4>
+        <ol>
+          <li>在「今天」按「新增計畫」，任務類型選「間隔複習」，勾選「啟用輔助記憶（背單字）」。</li>
+          <li>第一階段的任務按「輸入單字」，把這個單元的單字輸入進去（可用「批次貼上」一次貼很多）。</li>
+          <li>按「開始」背單字或做測驗。</li>
+          <li>之後的複習階段會自動排在日曆上，到那一天再按「開始」複習。</li>
+          <li>不熟或答錯的單字會自動出現「待複習單字」任務。</li>
+          <li>隔一陣子到「進階工具」匯出備份。</li>
+        </ol>
+
+        <h4>外觀</h4>
+        <div>「進階工具」可選三種配色（莫蘭迪、墨綠紙、靜謐藍紫），也可以關閉動畫效果。標題列的按鈕可切換淺色與深色。</div>
+      </div>
+
+      <!-- 2. 計畫與日曆 -->
+      <div class="help-page" data-page="plan">
+        <h4>三種任務類型</h4>
+        <ul>
+          <li><b>一般讀書</b>：填計畫名稱、預估負荷（Weight）與標籤顏色。</li>
+          <li><b>重大考試</b>：設定考試長度（天數）。考試不計入每日負荷，並會顯示在上方的倒數橫幅。</li>
+          <li><b>間隔複習 (1-3-7-14-30)</b>：設定起始單元、新增單元數與生成間隔（天），系統會一次排好每個單元的所有複習階段。</li>
+        </ul>
+
+        <h4>間隔複習的規則</h4>
+        <div>依「艾賓浩斯遺忘曲線」設計。每個單元有 6 個階段：第 1 階段是學習當天，之後依序在隔 1、3、7、14、30 天後各複習一次（每次與上一階段的間隔）。任務上會標示「[階段 N]」。「生成間隔」是相鄰兩個單元之間隔幾天。</div>
+
+        <h4>負荷力與自動排程</h4>
+        <div>日曆上方「日」到「六」下面的數字，是你每個星期幾的「每日最大負荷量」，可以直接修改。自動排程時會看那一天剩下的負荷量，如果滿了，任務就會順延到下一天，讓每天的量都在可負擔範圍內。</div>
+
+        <h4>快捷選擇</h4>
+        <div>在「新增計畫」視窗輸入類別名稱與顏色，按「＋ 新增快捷選擇」存起來，下次直接從下拉選單套用；選中後可以刪除。</div>
+
+        <h4>日曆與日期視窗</h4>
+        <ul>
+          <li>點日期格子，可查看那一天的計畫、新增、打勾完成或刪除。</li>
+          <li>在日期視窗裡長按任務，可以拖到別的日期。（「今天」畫面不能拖曳。）</li>
+          <li>已完成的計畫會變淡。</li>
+        </ul>
+
+        <h4>系列合併卡</h4>
+        <div>同一天、同一個系列（例如同一本單字書）有兩個以上計畫時，「今天」與日期視窗會合併成一張卡，顯示「N 個計畫｜已完成 x/N｜負荷」。點卡片或卡片下方的箭頭可以展開，裡面每個計畫仍可個別操作。只有一個計畫的系列不會合併。</div>
+
+        <h4>逾期計畫</h4>
+        <ul>
+          <li>日期早於今天、還沒完成、而且不是考試的計畫算「逾期」，會標示「逾期 N 天」。</li>
+          <li>「今天」畫面最上方有「逾期未完成」區塊。如果逾期的計畫和今天的計畫屬於同一個系列，會併進今天那張系列卡，卡片上標示「含逾期 k 個」。</li>
+          <li>按「全部移到今天」會把所有逾期計畫改到今天；這個動作不會檢查當天的負荷是否超過上限。</li>
+          <li>不想看到逾期標示，可到「進階工具」把「顯示逾期」切到「關」。</li>
+        </ul>
+
+        <h4>順延、清除與系列管理（進階工具）</h4>
+        <ul>
+          <li><b>全體未完成計畫順延一天</b>：今天起所有未完成、非考試的計畫往後一天，適合臨時要休息的日子。</li>
+          <li><b>清除指定月份</b>：刪除該月份的所有計畫，考試會保留。</li>
+          <li><b>週期計畫管理</b>：在進階工具最下方，可以直接刪除整個系列。</li>
+        </ul>
+      </div>
+
+      <!-- 3. 背單字流程 -->
+      <div class="help-page" data-page="flow">
+        <h4>啟用輔助記憶</h4>
+        <div>新增「間隔複習」計畫時勾選「啟用輔助記憶（背單字）」，並選擇顯示字體：預設（思源宋體）或日本字體（Noto Sans JP）。系統會為每個單元建立單字庫單元，名稱是「計畫名稱 單元號」。如果單字庫裡已經有同名的單元，會直接沿用裡面的單字。</div>
+
+        <h4>每個階段怎麼做</h4>
+        <ul>
+          <li>第一階段的任務一開始只有「輸入單字」。輸入完成後，按鈕變成「檢視／開始／刪除」。</li>
+          <li>之後各階段的任務，使用同一個單元的單字。</li>
+          <li><b>檢視</b>只是看單字，不會影響進度。</li>
+          <li><b>開始</b>會依這個單字庫的學習模式進入單字卡或測驗，完成後任務自動標示為完成。中途按「退出」不會結算，任務仍是未完成。</li>
+        </ul>
+
+        <h4>待複習單字</h4>
+        <div>單字卡按「不熟」、或測驗答錯的單字，結束時會自動在同一天新增一個「待複習單字（單元名）」任務，裡面只有沒學會的單字。按「檢視」複習，看完按「完成」；待複習任務完成後不會再衍生新的任務。</div>
+
+        <h4>和單字庫保持同步</h4>
+        <ul>
+          <li>所有單字都存在「單字」畫面的單字庫。在單字庫修改單字（意思、讀音、補充），待複習單字會跟著更新。</li>
+          <li>從單字庫刪掉的單字，會從待複習單字移除；如果全部都被刪光，那個待複習任務也會一併移除。</li>
+          <li>刪除週期計畫只會移除日曆上的任務，單字庫會保留。</li>
+        </ul>
+      </div>
+
+      <!-- 4. 單字庫管理 -->
+      <div class="help-page" data-page="manage">
+        <h4>三層結構</h4>
+        <div>單字庫（主題）→ 單元 → 單字。學習模式、發音等設定是「每個單字庫」各自一份，套用到它底下所有單元。</div>
+
+        <h4>＋ 新增單字庫</h4>
+        <div>單字畫面右上角。填「單字庫名稱」「起始單元」「新增單元數」「顯示字體」，會一次建立多個空白單元（例如「N3 核心單字 1」「N3 核心單字 2」…），單字之後再輸入。已有同名單字庫時，新單元會加進去；同名的單元會略過。</div>
+
+        <h4>單元列表</h4>
+        <div>點單字庫的「檢視單元」。每個單元有三個按鈕：</div>
+        <ul>
+          <li><b>檢視／編輯</b>：開啟單字清單。</li>
+          <li><b>開始</b>：直接用這個單元練習。這是單純的練習，不會完成任何計畫，也不會新增待複習單字（但答錯仍會記入錯題本）。</li>
+          <li><b>刪除</b>：刪除這個單元。刪除整個單字庫請按單字庫那一列的「刪除」。</li>
+        </ul>
+
+        <h4>輸入與編輯單字</h4>
+        <ul>
+          <li>每個單字有四個欄位：單字、意思、讀音、補充；每個單字前面有自動編號。</li>
+          <li>右上角可切換<b>直排檢視</b>（一個單字一行，只顯示單字與意思）與<b>橫排檢視</b>（四個欄位各一橫行）。要輸入讀音與補充請用橫排；直排時看不到這兩欄，但資料仍然保留。</li>
+          <li>一字多義：按「＋ 意思」新增多個意思，刷單字時會分行並加上編號。</li>
+          <li>補充欄可直接按 Enter 換行，刷單字時會照樣換行。</li>
+          <li>儲存時，單字、意思、讀音前後多打的空白會自動去掉。</li>
+        </ul>
+
+        <h4>批次貼上</h4>
+        <div>輸入或編輯單字的視窗裡按「批次貼上」，一次貼很多單字。每行一個單字，欄位用 Tab 或 | 分隔，順序是：</div>
+        <div class="help-note">單字 | 意思 | 讀音 | 補充<br>例：食べる | 吃；食用 | たべる | 他動詞</div>
+        <div>多個意思用「；」分隔。可以直接從試算表複製貼上。貼上後會接在目前的單字後面，並顯示將加入幾個單字。</div>
+
+        <h4>搜尋</h4>
+        <div>單字畫面上方的搜尋框，可搜單字、意思、讀音與補充（不分大小寫、全形半形視為相同）。點一筆結果會開啟那個單元並捲到該單字。</div>
+      </div>
+
+      <!-- 5. 測驗與錯題本 -->
+      <div class="help-page" data-page="quiz">
+        <h4>四種學習模式</h4>
+        <div>在「檢視單元」畫面上方設定，每個單字庫各選一種：</div>
+        <ul>
+          <li><b>單字卡</b>：看單字，點卡片翻面看意思、讀音與補充，再按「熟」或「不熟」。</li>
+          <li><b>選擇題</b>：每個單字的每個意思各考兩次（看單字選意思、看意思選單字），選項取自同單字庫的其他單字。</li>
+          <li><b>拼寫</b>：可選「拼單字」（看意思輸入單字，適合英文）或「拼讀音」（看單字輸入讀音，適合日文）。</li>
+          <li><b>混合</b>：選擇題加拼寫。</li>
+        </ul>
+
+        <h4>拼寫難度</h4>
+        <ul>
+          <li><b>簡單</b>：依字數給提示。3 字以內顯示第一個字；4 到 6 字顯示頭尾各 1 個字；7 字以上顯示頭尾各 2 個字。</li>
+          <li><b>困難</b>：只顯示頭尾各 1 個字，3 字以內只顯示第一個字。</li>
+          <li>提示後面都會標示字數。難度只影響「拼單字」；「拼讀音」沒有字母提示。</li>
+          <li>比對答案時，英文不分大小寫，前後空白與全形半形都會忽略。</li>
+        </ul>
+
+        <h4>答錯與自動翻面</h4>
+        <ul>
+          <li>答錯的題目會在幾題之後再出現一次（題目總數 +1），答錯的單字也會加入待複習單字。</li>
+          <li><b>答題後自動翻面</b>：開啟後，答完題浮現的單字卡直接是背面（意思、讀音、補充）。</li>
+        </ul>
+
+        <h4>錯題本</h4>
+        <ul>
+          <li>單字畫面右上角的「錯題本」。選擇題、拼寫答錯，或單字卡按「不熟」，都會累計答錯次數。</li>
+          <li>之後同一個單字<b>連續答對 3 次</b>就會自動移出；也可以單個「移除」或整本「清空」。</li>
+          <li>「開始複習」會用錯題本的單字出題，依「錯題最多的那個單字庫」的學習模式出題。這是單純的練習，不會新增待複習任務。</li>
+          <li>單字庫裡刪掉的單字，會自動從錯題本消失。</li>
+        </ul>
+      </div>
+
+      <!-- 6. 發音 -->
+      <div class="help-page" data-page="audio">
+        <h4>🔊 發音按鈕</h4>
+        <div>單字卡右上角的 🔊（單字卡模式，以及測驗答完題後出現的單字卡）。使用裝置內建的語音，不需要網路。語言會自動判斷：有日文假名 → 日文；只有漢字 → 日文字體的單字庫念日文，其他念中文；其餘念英文。</div>
+        <div>測驗的題目卡上沒有 🔊，因為「看意思拼單字」這種題目一念就洩漏答案了。</div>
+
+        <h4>單字庫的兩個發音選項</h4>
+        <div>在「檢視單元」畫面上方，每個單字庫各自設定：</div>
+        <ul>
+          <li><b>自動播放</b>：選擇題、拼寫題答完一題就自動播放；單字卡模式則是在翻到背面（看答案）時播放。</li>
+          <li><b>優先播放讀音</b>：有填讀音就念讀音，沒有讀音才念單字。對 🔊 按鈕同樣有效。</li>
+        </ul>
+        <div class="help-note">日文單字建議開啟「優先播放讀音」。英文單字如果讀音填的是音標，語音會念得很奇怪，請不要開。</div>
+
+        <h4>聽不到聲音？</h4>
+        <ul>
+          <li>先確認手機的音量，以及有沒有開靜音。</li>
+          <li>瀏覽器不支援語音時，🔊 會自動隱藏。</li>
+          <li>語音品質取決於系統內建的語音，可以到手機的系統設定下載更好的語音。</li>
+        </ul>
+      </div>
+
+      <!-- 7. 備份與資料 -->
+      <div class="help-page" data-page="backup">
+        <h4>資料存在哪裡</h4>
+        <div>全部存在這台裝置的瀏覽器裡，沒有雲端、不需要註冊。所以換手機、刪除主畫面圖示、或清除網站資料時，資料都會消失，請定期備份。</div>
+
+        <h4>匯出與匯入</h4>
+        <ul>
+          <li>「進階工具」→「匯出備份」。備份檔包含計畫、單字庫、錯題本、快捷選擇、每日負荷、常用顏色，以及主題與配色設定。</li>
+          <li>iPhone 會跳出分享表單，選「儲存到檔案」，建議存到 iCloud 雲碟，換手機時才找得回來。</li>
+          <li>「匯入備份」會用備份檔<b>覆蓋</b>目前的資料，匯入前請先確認。</li>
+        </ul>
+
+        <h4>備份提醒</h4>
+        <div>開啟時如果超過 30 天沒備份（或從沒備份過），畫面上方會出現提示，可以直接「立即備份」；按「稍後再說」後 7 天內不再提醒。進階工具裡會顯示上次備份的日期。</div>
+
+        <h4>iPhone 的注意事項</h4>
+        <ul>
+          <li>從主畫面圖示開啟，不會被 Safari「很久沒開網站就清資料」的機制影響；在 Safari 分頁裡使用則有被清除的風險。</li>
+          <li><b>刪除主畫面圖示會連資料一起刪掉</b>，要刪之前請先匯出備份。</li>
+        </ul>
+      </div>
+
+      <!-- 8. 常見問題 -->
+      <div class="help-page" data-page="faq">
+        <h4>為什麼計畫被排到比較後面？</h4>
+        <div>自動排程時，如果某天的負荷已經滿了，任務會順延到下一個還有空位的日子。可以到日曆上方調高當天的每日最大負荷。</div>
+
+        <h4>看不到讀音和補充欄？</h4>
+        <div>輸入／編輯單字的視窗在「直排檢視」時只顯示單字與意思，切換成「橫排檢視」就會看到，資料原本就保留著。</div>
+
+        <h4>逾期的計畫在哪裡？</h4>
+        <div>在「今天」畫面最上方的「逾期未完成」區塊，或併在今天的系列卡裡。如果完全沒看到，檢查「進階工具」的「顯示逾期」是不是關閉了。</div>
+
+        <h4>可以拖曳計畫換日期嗎？</h4>
+        <div>可以，在日曆點開日期視窗後長按任務拖曳。「今天」畫面不能拖曳。</div>
+
+        <h4>測驗做到一半退出會怎樣？</h4>
+        <div>不會結算：任務維持未完成，也不會新增待複習單字。</div>
+
+        <h4>連點兩下會放大畫面？</h4>
+        <div>這個功能已經關閉。如果更新後還是會放大，把 App 從背景滑掉重開。</div>
+
+        <h4>更新後畫面沒有變？</h4>
+        <div>先把 App 從背景滑掉重開；還是舊的話再重新整理網頁。請不要為此刪掉主畫面圖示，那會連資料一起刪除。</div>
+      </div>
+
       <button class="primary-btn" onclick="closeModal('help-modal')">我知道了</button>
     </div>
   </div>
@@ -144,10 +376,15 @@
           匯入備份 (還原設定檔)
           <input type="file" accept=".json" style="display: none;" onchange="importData(event)">
         </label>
+        <div id="last-backup-info" style="font-size: 0.78rem; opacity: 0.7; text-align: center; margin-bottom: 8px;"></div>
 
         <button class="primary-btn" style="background: var(--warning-orange); margin-bottom: 5px;" onclick="delayAllTasks()">
           全體未完成計畫順延一天 (休息)
         </button>
+        <button class="primary-btn" id="show-overdue-btn" style="background: var(--accent); margin-bottom: 5px;" onclick="toggleShowOverdue()">
+          顯示逾期：開
+        </button>
+        <div style="font-size: 0.75rem; opacity: 0.6; margin-bottom: 5px;">開啟時，過期沒完成的計畫會標示逾期，並集中顯示在「今天」畫面。</div>
         
         <div style="display:flex; gap:10px; margin-top: 15px;">
           <input type="month" id="clear-month-input" style="flex: 1;">
@@ -293,9 +530,14 @@
     </div>
 
     <!-- 新增一行的按鈕 -->
-    <button class="action-btn" onclick="appendBlankVocabRow('vocab-input-rows-container')" style="width: 100%; margin-bottom: 15px; border: 1px dashed var(--border);">
-      ＋ 新增一行單字
-    </button>
+    <div style="display: flex; gap: 8px; margin-bottom: 15px;">
+      <button class="action-btn" onclick="appendBlankVocabRow('vocab-input-rows-container')" style="flex: 1; border: 1px dashed var(--border);">
+        ＋ 新增一行單字
+      </button>
+      <button class="action-btn" onclick="openVocabPaste('vocab-input-rows-container')" style="flex: 1; border: 1px dashed var(--border);">
+        批次貼上
+      </button>
+    </div>
 
     <div style="display: flex; gap: 10px; justify-content: flex-end;">
       <button class="action-btn" onclick="closeModal('vocab-input-modal')">取消</button>
@@ -335,6 +577,7 @@
           </div>
 
         </div>
+        <button type="button" class="speak-btn" onclick="speakFromCard(event, 'main-flashcard')" aria-label="播放單字發音">🔊</button>
       </div>
 
       <!-- 底部評分按鈕 (熟 / 不熟) -->
@@ -379,6 +622,7 @@
                 <div id="quiz-note-text" style="font-size: 0.95rem; opacity: 0.85; margin-top: 8px;"></div>
               </div>
             </div>
+            <button type="button" class="speak-btn" onclick="speakFromCard(event, 'quiz-flashcard')" aria-label="播放單字發音">🔊</button>
           </div>
         </div>
 
@@ -485,6 +729,15 @@
           <label style="display: inline; margin: 0; white-space: nowrap;">答題後自動翻面</label>
           <button id="vocab-autoflip-btn" class="action-btn" onclick="changeVocabAutoFlip()" style="flex: 1;">關閉</button>
         </div>
+        <!-- 發音：答題後自動播放、優先播放讀音 -->
+        <div style="display: flex; align-items: center; gap: 8px; margin-top: 8px;">
+          <label style="display: inline; margin: 0; white-space: nowrap;">自動播放</label>
+          <button id="vocab-autoplay-btn" class="action-btn" onclick="changeVocabAutoPlay()" style="flex: 1;">關閉</button>
+        </div>
+        <div style="display: flex; align-items: center; gap: 8px; margin-top: 8px;">
+          <label style="display: inline; margin: 0; white-space: nowrap;">優先播放讀音</label>
+          <button id="vocab-readingfirst-btn" class="action-btn" onclick="changeVocabReadingFirst()" style="flex: 1;">關閉</button>
+        </div>
         <div style="font-size: 0.75rem; opacity: 0.6; margin-top: 4px;">此設定套用到這個單字庫底下的所有單元。</div>
       </div>
 
@@ -522,13 +775,58 @@
       <div id="vocab-rows-container" style="flex: 1; overflow-y: auto; margin: 5px 0 10px 0; border: 1px solid var(--border); border-radius: 8px; padding: 8px; display: flex; flex-direction: column; gap: 8px; background: var(--bg);"></div>
       
       <!-- 底部操作按鈕：新增一行、儲存、返回 -->
-      <button class="action-btn" onclick="appendBlankVocabRow('vocab-rows-container')" style="width: 100%; margin-bottom: 10px; border: 1px dashed var(--border); background: transparent; cursor: pointer;">
-        ＋ 新增一行單字
-      </button>
+      <div style="display: flex; gap: 8px; margin-bottom: 10px;">
+        <button class="action-btn" onclick="appendBlankVocabRow('vocab-rows-container')" style="flex: 1; border: 1px dashed var(--border); background: transparent; cursor: pointer;">
+          ＋ 新增一行單字
+        </button>
+        <button class="action-btn" onclick="openVocabPaste('vocab-rows-container')" style="flex: 1; border: 1px dashed var(--border); background: transparent; cursor: pointer;">
+          批次貼上
+        </button>
+      </div>
 
       <div style="display: flex; gap: 10px;">
         <button class="action-btn" onclick="closeModal('vocab-detail-modal')" style="flex: 1;">返回</button>
         <button class="action-btn" onclick="saveVocabDetailModal()" style="flex: 1; background: var(--accent); color: #fff;">儲存變更</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Modal: 批次貼上單字（放在最後，確保疊在輸入 / 編輯視窗之上） -->
+  <div id="vocab-paste-modal" class="modal-overlay">
+    <div class="modal-content" style="max-width: 560px; width: 90%;">
+      <div class="modal-header">
+        <div class="modal-title">批次貼上單字</div>
+        <button class="close-btn" onclick="closeModal('vocab-paste-modal')">X</button>
+      </div>
+      <p style="font-size: 0.85rem; opacity: 0.75; margin: 8px 0;">
+        每行一個單字，欄位用 Tab 或 | 分隔，順序為：單字 | 意思 | 讀音 | 補充。<br>
+        多個意思用「；」分隔。直接從 Excel / 試算表複製貼上也可以。
+      </p>
+      <textarea id="vocab-paste-text" rows="8" oninput="updateVocabPastePreview()"
+        placeholder="apple | 蘋果；蘋果樹&#10;banana | 香蕉&#10;食べる | 吃 | たべる | 他動詞"
+        style="width: 100%; box-sizing: border-box; padding: 10px; border-radius: 8px; border: 1px solid var(--border); background: var(--bg); color: var(--text); font-size: 16px; font-family: inherit;"></textarea>
+      <div id="vocab-paste-preview" style="font-size: 0.85rem; opacity: 0.75; margin: 8px 0 14px;"></div>
+      <div style="display: flex; gap: 10px; justify-content: flex-end;">
+        <button class="action-btn" onclick="closeModal('vocab-paste-modal')">取消</button>
+        <button class="action-btn" onclick="confirmVocabPaste()" style="background: var(--accent); color: #fff;">加入單字</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Modal: 錯題本 -->
+  <div id="wrongbook-modal" class="modal-overlay">
+    <div class="modal-content" style="max-width: 560px; width: 90%;">
+      <div class="modal-header">
+        <div class="modal-title">錯題本</div>
+        <button class="close-btn" onclick="closeModal('wrongbook-modal')">X</button>
+      </div>
+      <p style="font-size: 0.8rem; opacity: 0.7; margin: 8px 0;">
+        答錯的單字會自動記在這裡，之後連續答對 3 次就會自動移出。
+      </p>
+      <div id="wrongbook-list" style="max-height: 50vh; overflow-y: auto; display: flex; flex-direction: column; gap: 8px; margin-bottom: 12px;"></div>
+      <div style="display: flex; gap: 10px;">
+        <button class="action-btn delete-btn" id="wrongbook-clear-btn" onclick="clearWrongBook()" style="flex: 1;">清空</button>
+        <button class="action-btn" id="wrongbook-start-btn" onclick="startWrongBookReview()" style="flex: 2; background: var(--accent); color: #fff;">開始複習</button>
       </div>
     </div>
   </div>

@@ -98,6 +98,7 @@ function getQuizSettings(task) {
 
 // 干擾選項的來源：同一個單字庫（主題）底下所有單元的單字；找不到主題時只用題目本身的單字
 function getQuizPool(task, entries) {
+    if (task.poolWords) return ensureUpgradedWords(task.poolWords).filter(e => e.word);   // 錯題本複習：自備選項來源
     const group = findGroupByUnitId(task.vocabBankId);
     let pool = [];
     if (group) {
@@ -327,7 +328,7 @@ function startQuizSession(task) {
         taskId: task.id,
         practice: !!task.isPractice,
         autoFlip: settings.autoFlip,
-        vocabFont: (bank && bank.vocabFont) || 'default',
+        vocabFont: task.vocabFont || (bank && bank.vocabFont) || 'default',
         settings: settings,
         pool: getQuizPool(task, entries),
         queue: queue,
@@ -533,6 +534,8 @@ function showQuizQuestion() {
 // 作答後的共通處理（選擇題與拼寫題共用）
 function finishQuizAnswer(q, isCorrect) {
     const s = activeQuizSession;
+
+    recordWordResult(q.entry, isCorrect);   // 錯題本：答錯累計、連續答對後移出
 
     if (!isCorrect) {
         // 單字加入待複習（每個單字只記一次）

@@ -239,6 +239,23 @@ function renderCalendar() {
     }
 }
 
+// ---------- 使用說明（多頁） ----------
+function showHelpPage(name) {
+    document.querySelectorAll('#help-modal .help-page').forEach(p => p.classList.toggle('active', p.dataset.page === name));
+    document.querySelectorAll('#help-tabs .help-tab').forEach(t => {
+        const on = t.dataset.page === name;
+        t.classList.toggle('active', on);
+        if (on) t.scrollIntoView({ block: 'nearest', inline: 'center' });
+    });
+    const content = document.querySelector('#help-modal .modal-content');
+    if (content) content.scrollTop = 0;
+}
+
+function openHelp() {
+    showHelpPage('start');
+    openModal('help-modal');
+}
+
 function openModal(modalId) {
     const el = document.getElementById(modalId);
     el.classList.remove('closing');
@@ -364,15 +381,20 @@ function toggleTaskGroup(el) {
 }
 
 // 同一天、同一個系列（groupId）有兩個以上的計畫時，合併成一張卡，下方的箭頭可展開
-function buildTaskItemsHtml(dayTasks, draggable) {
+// mergeAcrossDates：true 時同一系列不分日期全部合併成一張卡（「今天」畫面：逾期 + 今天）
+function buildTaskItemsHtml(dayTasks, draggable, mergeAcrossDates = false) {
     const entries = [];
     const groupEntries = new Map();
     dayTasks.forEach(t => {
         if (!t.groupId) { entries.push({ items: [t] }); return; }
-        let g = groupEntries.get(t.groupId);
-        if (!g) { g = { groupId: t.groupId, items: [] }; groupEntries.set(t.groupId, g); entries.push(g); }
+        const gk = mergeAcrossDates ? `*|${t.groupId}` : `${t.dueDate}|${t.groupId}`;   // 預設只合併同一天的同系列
+        let g = groupEntries.get(gk);
+        if (!g) { g = { groupId: t.groupId, items: [], key: gk }; groupEntries.set(gk, g); entries.push(g); }
         g.items.push(t);
     });
+    if (mergeAcrossDates) {
+        entries.forEach(e => { if (e.items.length > 1) e.items.sort((a, b) => a.dueDate.localeCompare(b.dueDate)); });
+    }
     return entries.map((entry, i) => (
         entry.items.length < 2
             ? renderSingleTaskItem(entry.items[0], i, draggable)
@@ -382,12 +404,16 @@ function buildTaskItemsHtml(dayTasks, draggable) {
 
 function renderTaskGroup(entry, i, draggable) {
     const items = entry.items;
-    const key = `${items[0].dueDate}|${entry.groupId}`;
+    const key = entry.key || `${items[0].dueDate}|${entry.groupId}`;
     const name = (items.find(t => t.groupName) || {}).groupName || items[0].title;
     const total = items.length;
     const done = items.filter(t => t.isCompleted).length;
     const allDone = done === total;
     const weightSum = items.reduce((s, t) => s + (Number(t.weight) || 0), 0);
+    const overdueCount = items.filter(t => getOverdueDays(t) > 0).length;
+    const overdueMeta = overdueCount > 0
+        ? ` | <span style="color: var(--warning-orange); font-weight: bold;">含逾期 ${overdueCount} 個</span>`
+        : '';
     const color = items[0].color;
     const open = expandedTaskGroups.has(key);
     const children = items.map((t, j) => renderSingleTaskItem(t, j, draggable)).join('');
@@ -397,7 +423,7 @@ function renderTaskGroup(entry, i, draggable) {
         <div class="task-item task-group-head ${allDone ? 'completed' : ''}" style="border-left-color: ${color}" onclick="toggleTaskGroup(this.closest('.task-group'))">
             <div class="task-info">
                 <div class="task-title">${escapeHtml(name)}</div>
-                <div class="task-meta">${total} 個計畫 | 已完成 ${done}/${total} | 負荷: ${weightSum}</div>
+                <div class="task-meta">${total} 個計畫 | 已完成 ${done}/${total} | 負荷: ${weightSum}${overdueMeta}</div>
             </div>
         </div>
         <button class="task-group-toggle" style="border-left-color: ${color}" onclick="toggleTaskGroup(this.closest('.task-group'))" aria-label="展開或收合"><span>▾</span></button>
@@ -417,11 +443,14 @@ function renderSingleTaskItem(t, i, draggable) {
     // 已完成的項目直接不播進場動畫，一開始就是淡色；剛打勾的那一項保留完成動畫。
     const noEnterAnim = (t.isCompleted && t.id !== justCompletedId) ? ' animation: none;' : '';
 
+    const overdueDays = getOverdueDays(t);
+    const overdueTag = overdueDays > 0 ? ` | <span style="color: var(--warning-orange); font-weight: bold;">逾期 ${overdueDays} 天</span>` : '';
+
     return `
     <div class="task-item ${t.isCompleted ? 'completed' : ''} ${t.id === justCompletedId ? 'just-done' : ''}" style="--i:${i}; border-left-color: ${colorStyle};${noEnterAnim}" ${dragAttrs}>
         <div class="task-info">
         <div class="task-title">${escapeHtml(t.title)}</div>
-        <div class="task-meta">${badge} | 負荷: ${t.weight || 0}</div>
+        <div class="task-meta">${badge} | 負荷: ${t.weight || 0}${overdueTag}</div>
         </div>
         <div class="task-actions">
         ${renderTaskButtons(t)}
@@ -443,6 +472,47 @@ function renderTaskList(dateStr) {
 }
 
 // 「今天」畫面：等同於原本在日曆點今天會看到的內容
+// ---------- 逾期計畫 ----------
+// 逾期 = 日期早於今天、還沒完成、而且不是考試
+const DB_SHOW_OVERDUE = `showOverdue_${DB_VERSION}`;
+
+// 「顯示逾期」開關（進階設定）：預設開啟；關閉時今天畫面與計畫列表都跟沒有逾期功能時一樣
+function isShowOverdue() {
+    return localStorage.getItem(DB_SHOW_OVERDUE) !== 'off';
+}
+
+function toggleShowOverdue() {
+    localStorage.setItem(DB_SHOW_OVERDUE, isShowOverdue() ? 'off' : 'on');
+    updateShowOverdueButton();
+    saveAndRefresh();
+}
+
+function updateShowOverdueButton() {
+    const btn = document.getElementById('show-overdue-btn');
+    if (btn) btn.textContent = isShowOverdue() ? '顯示逾期：開' : '顯示逾期：關';
+}
+
+function getOverdueDays(t, todayStr = formatDate(new Date())) {
+    if (!isShowOverdue()) return 0;
+    if (t.isCompleted || t.type === 'exam' || !t.dueDate || t.dueDate >= todayStr) return 0;
+    return Math.round((parseDateStr(todayStr) - parseDateStr(t.dueDate)) / 86400000);
+}
+
+function getOverdueTasks(todayStr = formatDate(new Date())) {
+    return tasks
+        .filter(t => getOverdueDays(t, todayStr) > 0)
+        .sort((a, b) => a.dueDate.localeCompare(b.dueDate));
+}
+
+function moveOverdueToToday() {
+    const todayStr = formatDate(new Date());
+    const overdue = getOverdueTasks(todayStr);
+    if (overdue.length === 0) return;
+    if (!confirm(`確定把 ${overdue.length} 個逾期未完成的計畫全部移到今天嗎？`)) return;
+    overdue.forEach(t => { t.dueDate = todayStr; });
+    saveAndRefresh();
+}
+
 function renderToday() {
     const todayStr = formatDate(new Date());
     lastRenderedDate = todayStr;
@@ -454,12 +524,33 @@ function renderToday() {
     const list = document.getElementById('today-task-list');
     if (!list) return;
     const dayTasks = tasks.filter(t => t.dueDate === todayStr);
+    const overdue = getOverdueTasks(todayStr);
+
+    // 逾期的計畫如果跟今天的計畫屬於同一個系列，就併進今天那張系列卡；
+    // 其餘逾期計畫（沒有系列、或系列今天沒有排定）放在最上方的「逾期未完成」區塊
+    const todayGroupIds = new Set(dayTasks.filter(t => t.groupId).map(t => t.groupId));
+    const mergedOverdue = overdue.filter(t => t.groupId && todayGroupIds.has(t.groupId));
+    const sectionOverdue = overdue.filter(t => !(t.groupId && todayGroupIds.has(t.groupId)));
+
+    let html = '';
+    if (overdue.length > 0) {
+        html += `
+        <div class="overdue-section">
+            <div class="overdue-head">
+                <span>逾期未完成（共 ${overdue.length} 個）</span>
+                <button class="action-btn" onclick="moveOverdueToToday()">全部移到今天</button>
+            </div>
+            ${buildTaskItemsHtml(sectionOverdue, false, true)}
+            ${mergedOverdue.length > 0 ? `<div style="font-size: 0.78rem; opacity: 0.7;">另有 ${mergedOverdue.length} 個逾期計畫已併在下方今天的系列卡裡</div>` : ''}
+        </div>`;
+    }
 
     if (dayTasks.length === 0) {
-    list.innerHTML = '<div style="color:var(--sub-text); text-align:center;">今天沒有排定計畫。</div>';
-    return;
+        html += '<div style="color:var(--sub-text); text-align:center;">今天沒有排定計畫。</div>';
+    } else {
+        html += buildTaskItemsHtml(dayTasks.concat(mergedOverdue), false, true);
     }
-    list.innerHTML = buildTaskItemsHtml(dayTasks, false);
+    list.innerHTML = html;
 }
 
 // 底部切換列：今天 / 日曆 / 單字
@@ -681,6 +772,8 @@ function openToolsModal() {
     }).join('');
     }
     
+    updateBackupInfo();
+    updateShowOverdueButton();
     openModal('tools-modal');
 }
 
@@ -751,25 +844,127 @@ function updateThemeButtonText() {
     }
 }
 
-function exportData() {
+// ---------- 備份提醒 ----------
+const DB_LAST_BACKUP = `lastBackup_${DB_VERSION}`;       // 上次成功匯出備份的時間
+const DB_BACKUP_SNOOZE = `backupSnooze_${DB_VERSION}`;   // 「稍後再說」到期時間
+const BACKUP_REMIND_DAYS = 30;   // 超過幾天沒備份就提醒
+const BACKUP_SNOOZE_DAYS = 7;    // 按「稍後」後幾天內不再提醒
+
+function getLastBackupTime() {
+    const n = parseInt(localStorage.getItem(DB_LAST_BACKUP), 10);
+    return Number.isFinite(n) ? n : null;
+}
+
+function daysSinceBackup(ts) {
+    return Math.floor((Date.now() - ts) / 86400000);
+}
+
+// 進階工具視窗裡顯示「上次備份」
+function updateBackupInfo() {
+    const el = document.getElementById('last-backup-info');
+    if (!el) return;
+    const last = getLastBackupTime();
+    if (last === null) { el.textContent = '尚未備份過'; return; }
+    const d = daysSinceBackup(last);
+    el.textContent = `上次備份：${formatDate(new Date(last))}（${d === 0 ? '今天' : d + ' 天前'}）`;
+}
+
+function hideBackupBanner() {
+    const el = document.getElementById('backup-banner');
+    if (el) el.remove();
+}
+
+function snoozeBackupReminder() {
+    localStorage.setItem(DB_BACKUP_SNOOZE, String(Date.now() + BACKUP_SNOOZE_DAYS * 86400000));
+    hideBackupBanner();
+}
+
+async function backupFromBanner() {
+    await exportData();   // 成功匯出後會自動收起提示
+}
+
+function showBackupBanner(last) {
+    if (document.getElementById('backup-banner')) return;
+    const msg = last === null
+        ? '你還沒有備份過資料。手機的網站資料有可能被清掉，建議現在備份一次。'
+        : `已經 ${daysSinceBackup(last)} 天沒有備份了，建議備份一次。`;
+    const el = document.createElement('div');
+    el.id = 'backup-banner';
+    el.className = 'backup-banner';
+    el.innerHTML = `
+        <div style="font-size: 0.9rem; line-height: 1.5; margin-bottom: 10px;">${msg}</div>
+        <div style="display: flex; gap: 8px;">
+            <button class="action-btn" style="flex: 1;" onclick="snoozeBackupReminder()">稍後再說</button>
+            <button class="action-btn" style="flex: 1; background: var(--primary); color: #fff; border-color: transparent;" onclick="backupFromBanner()">立即備份</button>
+        </div>
+    `;
+    document.body.appendChild(el);
+}
+
+// 啟動時檢查：有資料、且距離上次備份超過 BACKUP_REMIND_DAYS 天（或從沒備份過）才提醒
+function checkBackupReminder() {
+    if (tasks.length === 0 && vocabBanks.length === 0) return;
+    const snooze = parseInt(localStorage.getItem(DB_BACKUP_SNOOZE), 10);
+    if (Number.isFinite(snooze) && Date.now() < snooze) return;
+    const last = getLastBackupTime();
+    if (last !== null && daysSinceBackup(last) < BACKUP_REMIND_DAYS) return;
+    showBackupBanner(last);
+}
+
+function markBackupDone() {
+    localStorage.setItem(DB_LAST_BACKUP, String(Date.now()));
+    localStorage.removeItem(DB_BACKUP_SNOOZE);
+    hideBackupBanner();
+    updateBackupInfo();
+}
+
+function isIOSDevice() {
+    return /iPad|iPhone|iPod/.test(navigator.userAgent) ||
+        (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+}
+
+function triggerDownload(blob, fileName) {
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = fileName;
+    a.click();
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
+
+// 回傳 true 表示備份已交出去（下載或存到檔案）；使用者取消則回傳 false
+async function exportData() {
     const data = {
         tasks: tasks,
         capacities: capacities,
         recentColors: recentColors,
         quickPresets: quickPresets,
         vocabBanks_V5: vocabBanks, // 直接打包整個雙層單字庫
+        wrongBook: getWrongBook(), // 錯題本
         theme: localStorage.getItem(DB_THEME) || 'dark',
         palette: localStorage.getItem(DB_PALETTE) || 'morandi',
         animations: localStorage.getItem(DB_ANIM) || 'on'
     }; 
 
-    const blob = new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' }); 
-    const url = URL.createObjectURL(blob); 
-    const a = document.createElement('a'); 
-    a.href = url; 
-    a.download = `我的行事曆與單字庫完整備份_${formatDate(new Date())}.json`; 
-    a.click(); 
-    URL.revokeObjectURL(url); 
+    const json = JSON.stringify(data, null, 2);
+    const fileName = `我的行事曆與單字庫完整備份_${formatDate(new Date())}.json`;
+    const blob = new Blob([json], { type: 'application/json' });
+
+    try {
+        // iPhone / iPad（含主畫面 App）：用分享表單，可以直接「儲存到檔案」或 iCloud 雲碟
+        const file = new File([json], fileName, { type: 'application/json' });
+        if (isIOSDevice() && navigator.canShare && navigator.canShare({ files: [file] })) {
+            await navigator.share({ files: [file], title: fileName });
+        } else {
+            triggerDownload(blob, fileName);
+        }
+    } catch (err) {
+        if (err && err.name === 'AbortError') return false;   // 使用者關掉分享表單，不算備份完成
+        triggerDownload(blob, fileName);                       // 分享失敗就改用一般下載
+    }
+
+    markBackupDone();
+    return true;
 }
 
 function importData(event) {
@@ -792,6 +987,10 @@ function importData(event) {
                 if (Array.isArray(data.vocabBanks_V5)) {
                     vocabBanks = data.vocabBanks_V5;
                     saveVocabBanks();
+                }
+
+                if (data.wrongBook && typeof data.wrongBook === 'object' && !Array.isArray(data.wrongBook)) {
+                    saveWrongBook(data.wrongBook);
                 }
 
                 // 舊版備份的單字欄位（meaning）升級為 meanings
@@ -844,6 +1043,7 @@ applyAppearance();
 bindProgressBar('vocab-progress', 'vocab-progress-fill');
 bindProgressBar('quiz-progress', 'quiz-progress-fill');
 switchView('today');
+setTimeout(checkBackupReminder, 1200);
 
 // App 放在背景過了午夜再切回來時，「今天」與日曆的標記要跟著換日
 document.addEventListener('visibilitychange', () => {
