@@ -175,6 +175,7 @@ function renderCalendar() {
     const today = new Date();
     today.setHours(0,0,0,0);
     const todayStr = formatDate(today);
+    const lazyPreview = getLazyPreview();   // 懶惰填充：今天之後七天預計填充的計畫
     
     let startMonth = new Date(today.getFullYear(), today.getMonth() - 1, 1);
     
@@ -231,6 +232,14 @@ function renderCalendar() {
         }).map(t => 
         `<div class="dot" style="background-color: ${t.color}"></div>`
         ).join('');
+
+        // 預計填充（尚未排入）：空心圓點，同一系列同一天也只顯示一個
+        dotsHtml += (lazyPreview.get(dateStr) || []).filter(t => {
+            if (!t.groupId) return true;
+            if (seenGroupIds.has(t.groupId)) return false;
+            seenGroupIds.add(t.groupId);
+            return true;
+        }).map(t => `<div class="dot hollow" style="border-color: ${t.color}"></div>`).join('');
         
         cell.innerHTML = `<div class="day-num">${d}</div><div class="dots-container">${dotsHtml}</div>`;
         cell.onclick = () => openDayModal(dateStr);
@@ -462,13 +471,27 @@ function renderSingleTaskItem(t, i, draggable) {
 function renderTaskList(dateStr) {
     const list = document.getElementById('task-list');
     const dayTasks = tasks.filter(t => t.dueDate === dateStr);
+    const previewTasks = getLazyPreview().get(dateStr) || [];
     
-    if (dayTasks.length === 0) {
+    if (dayTasks.length === 0 && previewTasks.length === 0) {
     list.innerHTML = '<div style="color:var(--sub-text); text-align:center;">無排定計畫。</div>';
     return;
     }
 
-    list.innerHTML = buildTaskItemsHtml(dayTasks, true);
+    list.innerHTML = buildTaskItemsHtml(dayTasks, true) + renderLazyPreviewHtml(previewTasks, dayTasks.length);
+}
+
+// 懶惰填充的「預計填充」項目：虛線框，只能看、不能操作（當天才會真正排入）
+function renderLazyPreviewHtml(previewTasks, startIndex = 0) {
+    if (!previewTasks || previewTasks.length === 0) return '';
+    const items = previewTasks.map((t, i) => `
+    <div class="task-item lazy-preview" style="--i:${startIndex + i}; border-left-color: ${t.color}">
+        <div class="task-info">
+        <div class="task-title">${escapeHtml(t.title)}</div>
+        <div class="task-meta">[階段 ${t.stage}] | 負荷: ${t.weight || 0} | 預計填充</div>
+        </div>
+    </div>`).join('');
+    return `<div class="lazy-preview-note">預計填充（懶惰填充；還沒排入，到當天才會真正排入，負荷不夠會順延）</div>${items}`;
 }
 
 // 「今天」畫面：等同於原本在日曆點今天會看到的內容
@@ -611,6 +634,156 @@ function findAvailableDate(targetDateObj, weightToAdd, pendingTasks = []) {
     return formatDate(targetDateObj);
 }
 
+// ==========================================
+// 週期計畫：單元起始日（間隔計數器）
+// ==========================================
+// 計數器預設 0；計數器 <= 0 就放下一個單元的第一個計畫，並讓計數器加上間隔天數；
+// 之後每過一天計數器減 1。所以間隔可以是 0、小數（例如 0.5 = 一天放兩個單元）。
+// 回傳每個單元的起始日偏移（距離起始日幾天）。
+const COUNTER_EPS = 1e-9;
+
+function computeUnitOffsets(count, interval) {
+    const offsets = [];
+    let day = 0;
+    let counter = 0;
+    for (let i = 0; i < count; i++) {
+        while (counter > COUNTER_EPS) { day++; counter -= 1; }
+        offsets.push(day);
+        counter += interval;
+    }
+    return offsets;
+}
+
+// ==========================================
+// 懶惰填充
+// ==========================================
+// 啟用後，新增週期計畫時只會排「當天」的計畫，其餘先保留（存在 lazySeries），
+// 每天第一次開啟 App 時才排當天的：
+//   - 當天負荷不夠就留著，等之後有空的日子再放出
+//   - 同一單元的階段，仍然保持 1-3-7-14-30 天以上的間隔（以實際排入的日期為準）
+//   - 不同單元的起始，仍然保持「生成間隔」以上（計數器邏輯同上）
+const LAZY_PREVIEW_DAYS = 7;
+
+function addDaysStr(dateStr, n) {
+    const d = parseDateStr(dateStr);
+    d.setDate(d.getDate() + n);
+    return formatDate(d);
+}
+
+function daysBetweenStr(a, b) {
+    return Math.round((parseDateStr(b) - parseDateStr(a)) / 86400000);
+}
+
+function makeLazyTask(s, unitIdx, stage, dateStr) {
+    const unit = s.units[unitIdx];
+    return {
+        id: Date.now().toString() + Math.random().toString(),
+        groupId: s.groupId,
+        groupName: s.groupName,
+        type: 'periodic',
+        title: unit.title,
+        stage: stage,
+        enableVocab: s.enableVocab,
+        isVocab: s.enableVocab && stage === 1,
+        vocabBankId: s.enableVocab ? unit.vocabBankId : null,
+        dueDate: dateStr,
+        weight: s.weight,
+        color: s.color,
+        isCompleted: false
+    };
+}
+
+// 還沒排進日曆的計畫數（用在週期計畫管理的進度）
+function lazyRemainingCount(s) {
+    let n = (s.units.length - s.next) * REVIEW_INTERVALS.length;
+    s.pending.forEach(p => { n += REVIEW_INTERVALS.length - p.stage + 1; });
+    return n;
+}
+
+// 處理「某一天」：真正填充與預覽共用同一套規則。
+//   list：懶惰填充系列陣列；ctx.load(日期)：該日已有負荷；ctx.place(任務)：排入一個計畫
+function runLazyDay(list, day, ctx) {
+    const active = list.filter(s => s.startDate <= day && s.lastDay !== day);
+    if (active.length === 0) return;
+    const cap = capacities[parseDateStr(day).getDay()];
+    const fits = (w) => ctx.load(day) + w <= cap;
+
+    // 1) 計數器往前走。有單元「到期但被留著」時，等有空的那天直接放，不補扣；
+    //    中間隔了好幾天沒開 App 也不補扣成負數，避免一次塞一大堆單元。
+    active.forEach(s => {
+        if (!s.lastDay) return;
+        const elapsed = daysBetweenStr(s.lastDay, day);
+        if (s.delayed) {
+            s.counter = 0;
+        } else {
+            s.counter -= elapsed;
+            if (elapsed > 1 && s.counter < 0) s.counter = 0;
+        }
+    });
+
+    // 2) 已開始單元的下一個階段：最早可排的日期到了就排（越晚被留著的越優先）
+    const due = [];
+    active.forEach((s, order) => s.pending.forEach(p => {
+        if (p.earliest <= day) due.push({ s: s, p: p, order: order });
+    }));
+    due.sort((a, b) => a.p.earliest.localeCompare(b.p.earliest) || b.p.stage - a.p.stage || a.order - b.order);
+    due.forEach(({ s, p }) => {
+        if (!fits(s.weight)) return;   // 負荷不夠：留著，之後有空的日子再放
+        ctx.place(makeLazyTask(s, p.unitIdx, p.stage, day));
+        s.pending = s.pending.filter(x => x !== p);
+        if (p.stage < REVIEW_INTERVALS.length) {
+            const gap = REVIEW_INTERVALS[p.stage] - REVIEW_INTERVALS[p.stage - 1];
+            s.pending.push({ unitIdx: p.unitIdx, stage: p.stage + 1, earliest: addDaysStr(day, gap) });
+        }
+    });
+
+    // 3) 新單元的第一個計畫：計數器 <= 0 才放；放完計數器加上間隔天數
+    active.forEach(s => {
+        s.delayed = false;
+        while (s.next < s.units.length && s.counter <= COUNTER_EPS) {
+            if (!fits(s.weight)) { s.delayed = true; break; }   // 負荷不夠：留著
+            const idx = s.next++;
+            ctx.place(makeLazyTask(s, idx, 1, day));
+            s.pending.push({ unitIdx: idx, stage: 2, earliest: addDaysStr(day, REVIEW_INTERVALS[1] - REVIEW_INTERVALS[0]) });
+            s.counter += s.interval;
+        }
+        s.lastDay = day;
+    });
+}
+
+// 真正填充「今天」。每天只處理一次（同一天重複呼叫不會再塞）。回傳這次排入的計畫數。
+function processLazySeries(todayStr = formatDate(new Date())) {
+    if (lazySeries.length === 0) return 0;
+    let placed = 0;
+    runLazyDay(lazySeries, todayStr, {
+        load: (d) => getDailyLoad(d),
+        place: (t) => { tasks.push(t); placed++; }
+    });
+    lazySeries = lazySeries.filter(s => s.next < s.units.length || s.pending.length > 0);
+    saveLazySeries();
+    if (placed > 0) saveAllData();
+    return placed;
+}
+
+// 預覽：今天之後七天「預計」會填充哪些計畫（不會真的改動資料）。回傳 Map(日期 → 任務陣列)
+function getLazyPreview() {
+    const result = new Map();
+    if (lazySeries.length === 0) return result;
+    const clone = JSON.parse(JSON.stringify(lazySeries));
+    const extra = new Map();   // 預覽中已排入的負荷，讓後面的日子一起考慮
+    const ctx = {
+        load: (d) => getDailyLoad(d) + (extra.get(d) || 0),
+        place: (t) => {
+            extra.set(t.dueDate, (extra.get(t.dueDate) || 0) + (t.weight || 0));
+            if (!result.has(t.dueDate)) result.set(t.dueDate, []);
+            result.get(t.dueDate).push(t);
+        }
+    };
+    const todayStr = formatDate(new Date());
+    for (let i = 1; i <= LAZY_PREVIEW_DAYS; i++) runLazyDay(clone, addDaysStr(todayStr, i), ctx);
+    return result;
+}
+
 function saveNewTask() {
     const type = document.getElementById('task-type').value;
     const title = document.getElementById('task-title').value.trim();
@@ -641,8 +814,15 @@ function saveNewTask() {
     else if (type === 'periodic') {
         const startUnit = parseInt(document.getElementById('task-start-unit').value) || 1;
         const units = parseInt(document.getElementById('task-units').value) || 1;
-        const interval = parseInt(document.getElementById('task-interval').value) || 1;
+        // 間隔可以是 0 或小數；空白或負數才退回 1
+        const intervalRaw = parseFloat(document.getElementById('task-interval').value);
+        const interval = (Number.isFinite(intervalRaw) && intervalRaw >= 0) ? intervalRaw : 1;
         const enableVocab = document.getElementById('enable-vocab').checked || false;
+        const enableLazy = document.getElementById('enable-lazy').checked || false;
+
+        if (enableLazy && weight > Math.max(...capacities)) {
+            return alert('預估負荷比每週任何一天的負荷上限都大，懶惰填充永遠排不進去。請調高每日負荷上限，或降低預估負荷。');
+        }
         
         let baseDate = parseDateStr(selectedDateStr);
         let groupId = "G_" + Date.now().toString();
@@ -650,6 +830,8 @@ function saveNewTask() {
         let maxDate = new Date(baseDate);
         
         const createdUnitIds = []; // 本次新建的單元，使用者取消時要還原
+        const unitOffsets = computeUnitOffsets(units, interval);   // 每個單元的起始日偏移
+        const lazyUnits = [];      // 懶惰填充：所有單元（之後才逐步排入）
 
         for (let u = startUnit; u < startUnit + units; u++) {
             let unitTitle = `${title} ${u}`; // 例如: "N3 核心單字 1"
@@ -676,8 +858,14 @@ function saveNewTask() {
                 }
             }
 
+            // 懶惰填充：先不排，只記下單元，之後每天依負荷逐步放出
+            if (enableLazy) {
+                lazyUnits.push({ title: unitTitle, vocabBankId: vocabBankId });
+                continue;
+            }
+
             let firstStudyDate = new Date(baseDate);
-            firstStudyDate.setDate(firstStudyDate.getDate() + (u - startUnit) * interval);
+            firstStudyDate.setDate(firstStudyDate.getDate() + unitOffsets[u - startUnit]);
             
             let actualFirstDateStr = findAvailableDate(firstStudyDate, weight, newTasks);
             let lastScheduledDateObj = parseDateStr(actualFirstDateStr);
@@ -714,6 +902,22 @@ function saveNewTask() {
             });
         }
         
+        if (enableLazy) {
+            lazySeries.push({
+                groupId: groupId, groupName: title, color: color, weight: weight,
+                enableVocab: enableVocab, interval: interval, startDate: selectedDateStr,
+                units: lazyUnits, next: 0, counter: 0, delayed: false, lastDay: null, pending: []
+            });
+            if (createdUnitIds.length > 0) saveVocabBanks();
+            const placedNow = processLazySeries();
+            const startNote = selectedDateStr > formatDate(new Date()) ? `從 ${selectedDateStr} 開始填充，` : (placedNow > 0 ? `今天已排入 ${placedNow} 個計畫，` : '今天的負荷不夠，先保留，');
+            alert(`已建立懶惰填充計畫（共 ${units} 個單元）。${startNote}其餘會每天依負荷逐步放出；接下來七天預計填充的計畫會以虛線框顯示。`);
+            closeModal('add-modal');
+            saveAndRefresh();
+            if (addTaskOrigin === 'day') openDayModal(selectedDateStr);
+            return;
+        }
+
         let twelveMonthsLater = new Date();
         twelveMonthsLater.setMonth(twelveMonthsLater.getMonth() + 12);
         if (maxDate > twelveMonthsLater) {
@@ -752,6 +956,13 @@ function openToolsModal() {
         }
     });
     
+    // 懶惰填充中、還沒排進日曆的部分也算進系列的總進度
+    lazySeries.forEach(s => {
+        if (!groups[s.groupId]) groups[s.groupId] = { name: s.groupName, total: 0, completed: 0, color: s.color };
+        groups[s.groupId].total += lazyRemainingCount(s);
+        groups[s.groupId].lazy = true;
+    });
+    
     const groupKeys = Object.keys(groups);
     if(groupKeys.length === 0) {
     pmList.innerHTML = '<div style="color:var(--sub-text); text-align:center;">目前無週期計畫。</div>';
@@ -761,7 +972,7 @@ function openToolsModal() {
         return `
             <div class="task-item" style="border-left-color: ${g.color}; flex-direction: column; align-items: flex-start; gap: 10px;">
             <div style="display:flex; justify-content:space-between; width:100%;">
-                <span style="font-weight:bold;">${escapeHtml(g.name)}</span>
+                <span style="font-weight:bold;">${escapeHtml(g.name)}${g.lazy ? '（懶惰填充中）' : ''}</span>
                 <span style="font-size:0.8rem; color:var(--sub-text);">總進度: ${g.completed}/${g.total}</span>
             </div>
             <div style="display:flex; gap:10px; width:100%;">
@@ -788,6 +999,12 @@ function delayAllTasks() {
         t.dueDate = formatDate(d);
     }
     });
+    // 懶惰填充中還沒排入的部分一起順延：未來的起始日與最早可排日各往後一天
+    lazySeries.forEach(s => {
+        if (s.startDate >= todayStr) s.startDate = addDaysStr(s.startDate, 1);
+        if (!s.delayed && s.lastDay) s.counter += 1;
+        s.pending.forEach(p => { if (p.earliest >= todayStr) p.earliest = addDaysStr(p.earliest, 1); });
+    });
     saveAndRefresh();
     alert("計畫已全數順延！好好休息。");
 }
@@ -808,16 +1025,18 @@ function clearSpecificMonth() {
 
 function deletePeriodicGroup(groupId) {
     // 刪除週期計畫只會移除行事曆上的任務，單字庫會保留
-    const hasVocab = tasks.some(t => t.groupId === groupId && t.vocabBankId);
+    const hasVocab = tasks.some(t => t.groupId === groupId && t.vocabBankId) || lazySeries.some(s => s.groupId === groupId && s.enableVocab);
     const note = hasVocab ? "\n\n單字庫不會被刪除，如需刪除請到底部的「單字」畫面。" : "";
     if(!confirm("確定要刪除此週期計畫嗎？(所有與此相關的已排定、未排定任務都會移除)" + note)) return;
     tasks = tasks.filter(t => t.groupId !== groupId);
+    lazySeries = lazySeries.filter(s => s.groupId !== groupId);   // 懶惰填充中還沒排入的部分也一併移除
     saveAndRefresh();
     openToolsModal();
 }
 
 function saveAndRefresh() {
     localStorage.setItem(DB_TASKS, JSON.stringify(tasks));
+    saveLazySeries();
     renderCalendar();
     renderToday();
     if (document.getElementById('day-modal').classList.contains('active')) {
@@ -939,6 +1158,7 @@ async function exportData() {
         capacities: capacities,
         recentColors: recentColors,
         quickPresets: quickPresets,
+        lazySeries: lazySeries, // 懶惰填充中、還沒排入日曆的計畫
         vocabBanks_V5: vocabBanks, // 直接打包整個雙層單字庫
         wrongBook: getWrongBook(), // 錯題本
         theme: localStorage.getItem(DB_THEME) || 'dark',
@@ -996,6 +1216,11 @@ function importData(event) {
                 // 舊版備份的單字欄位（meaning）升級為 meanings
                 migrateWordShapes();
 
+                // 懶惰填充：舊備份沒有這份資料就清空，再補排今天的
+                lazySeries = Array.isArray(data.lazySeries) ? data.lazySeries : [];
+                saveLazySeries();
+                processLazySeries();
+
                 // 3. 處理主題顏色 
                 if (data.theme) { 
                     localStorage.setItem(DB_THEME, data.theme); 
@@ -1036,6 +1261,7 @@ if (savedTheme === 'light') {
 }
 updateThemeButtonText();
 
+processLazySeries();   // 懶惰填充：每天第一次開啟時，排入當天的計畫
 renderCapacities();
 renderRecentColors();
 renderCalendar();
@@ -1049,6 +1275,7 @@ setTimeout(checkBackupReminder, 1200);
 document.addEventListener('visibilitychange', () => {
     if (document.visibilityState !== 'visible') return;
     if (formatDate(new Date()) !== lastRenderedDate) {
+        processLazySeries();
         renderCalendar();
         renderToday();
     }

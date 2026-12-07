@@ -92,7 +92,9 @@ function getQuizSettings(task) {
         spell: (mode === 'spelling' || mode === 'mixed'),
         spellTarget: getGroupSpellTarget(group),
         spellDifficulty: getGroupSpellDifficulty(group),
-        autoFlip: !!(group && group.autoFlip)   // 答題後單字卡自動翻到背面
+        autoFlip: !!(group && group.autoFlip),         // 答題後單字卡自動翻到背面
+        autoPlay: !!(group && group.autoPlay),         // 答完一題自動播放發音
+        readingFirst: !!(group && group.readingFirst)  // 優先念讀音
     };
 }
 
@@ -328,6 +330,8 @@ function startQuizSession(task) {
         taskId: task.id,
         practice: !!task.isPractice,
         autoFlip: settings.autoFlip,
+        autoPlay: settings.autoPlay,
+        readingFirst: settings.readingFirst,
         vocabFont: task.vocabFont || (bank && bank.vocabFont) || 'default',
         settings: settings,
         pool: getQuizPool(task, entries),
@@ -520,7 +524,7 @@ function showQuizQuestion() {
 
     // 答題後才會出現的一般單字卡：預設翻在正面（單字）
     document.getElementById('quiz-flashcard').classList.toggle('is-flipped', !!s.autoFlip);
-    renderFlashcardContent(q.entry, s.vocabFont, QUIZ_FLASHCARD_IDS);
+    renderFlashcardContent(q.entry, s.vocabFont, QUIZ_FLASHCARD_IDS, !!s.readingFirst);
 
     document.getElementById('quiz-next-btn').classList.add('hidden');
     updateQuizProgress();
@@ -548,6 +552,9 @@ function finishQuizAnswer(q, isCorrect) {
 
     // 題目卡漸變成一般單字卡
     document.getElementById('quiz-stage').classList.add('answered');
+
+    // 自動播放：答完一題就念（在按下選項 / 送出答案的操作裡呼叫，手機瀏覽器才允許出聲）
+    if (s.autoPlay) speakText(getSpeakTarget(q.entry, s.readingFirst), s.vocabFont);
 
     const isLast = (s.index >= s.queue.length - 1);
     const nextBtn = document.getElementById('quiz-next-btn');

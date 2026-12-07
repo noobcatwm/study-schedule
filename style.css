@@ -921,3 +921,14 @@ html, body, button, input, select, textarea { touch-action: manipulation; }
 .help-page h4 { margin: 8px 0 0; font-size: 1rem; color: var(--primary); }
 .help-page ul, .help-page ol { margin: 0; padding-left: 1.3em; display: flex; flex-direction: column; gap: 4px; }
 .help-note { font-size: 0.85rem; background: var(--bg); border-radius: 8px; padding: 8px 10px; opacity: 0.9; }
+
+/* 懶惰填充：預計填充（還沒排入）的虛線框與空心圓點 */
+.dot.hollow { background: transparent; border: 2px solid var(--sub-text); box-sizing: border-box; }
+.task-item.lazy-preview {
+    background: transparent;
+    border: 1.5px dashed var(--sub-text);
+    border-left: 4px dashed var(--primary);
+    opacity: .85;
+}
+.task-item.lazy-preview, .task-item.lazy-preview:active { cursor: default; }
+.lazy-preview-note { font-size: 0.78rem; opacity: 0.7; margin: 4px 0 -2px; }

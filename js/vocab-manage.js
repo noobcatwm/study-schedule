@@ -87,6 +87,12 @@ function syncVocabModeControls(group) {
 
     const flipBtn = document.getElementById('vocab-autoflip-btn');
     if (flipBtn) flipBtn.textContent = (group && group.autoFlip) ? '開啟：答題後翻到背面' : '關閉';
+
+    const playBtn = document.getElementById('vocab-autoplay-btn');
+    if (playBtn) playBtn.textContent = (group && group.autoPlay) ? '開啟：答題後自動播放' : '關閉';
+
+    const readingBtn = document.getElementById('vocab-readingfirst-btn');
+    if (readingBtn) readingBtn.textContent = (group && group.readingFirst) ? '開啟：有讀音就念讀音' : '關閉';
 }
 
 function changeVocabSpellDifficulty() {
@@ -102,6 +108,24 @@ function changeVocabAutoFlip() {
     const group = vocabBanks.find(g => g.groupId === currentSelectedGroupId);
     if (!group) return;
     group.autoFlip = !group.autoFlip;
+    saveVocabBanks();
+    syncVocabModeControls(group);
+}
+
+// 自動播放：選擇題 / 拼寫答完一題就播放；單字卡模式在翻到背面時播放
+function changeVocabAutoPlay() {
+    const group = vocabBanks.find(g => g.groupId === currentSelectedGroupId);
+    if (!group) return;
+    group.autoPlay = !group.autoPlay;
+    saveVocabBanks();
+    syncVocabModeControls(group);
+}
+
+// 優先播放讀音：有填讀音就念讀音，沒有才念單字（自動播放與 🔊 按鈕都適用）
+function changeVocabReadingFirst() {
+    const group = vocabBanks.find(g => g.groupId === currentSelectedGroupId);
+    if (!group) return;
+    group.readingFirst = !group.readingFirst;
     saveVocabBanks();
     syncVocabModeControls(group);
 }
@@ -442,10 +466,13 @@ function launchVocabSession(task) {
     }
 
     const bank = getVocabWordbankForTask(task);
+    const speakGroup = findGroupByUnitId(task.vocabBankId);
 
     activeVocabSession = {
         taskId: task.id,
         practice: !!task.isPractice,
+        autoPlay: !!(speakGroup && speakGroup.autoPlay),           // 翻到背面時自動播放
+        readingFirst: !!(speakGroup && speakGroup.readingFirst),   // 優先念讀音
         unlearnedWords: ensureUpgradedWords(wordsList),
         unlearnedNext: [],
         currentIndex: 0,
@@ -535,7 +562,7 @@ const FLASHCARD_IDS = {
 };
 
 // 把一個單字填進單字卡（正面單字、背面意思 / 讀音 / 補充）
-function renderFlashcardContent(entry, vocabFont, ids = FLASHCARD_IDS) {
+function renderFlashcardContent(entry, vocabFont, ids = FLASHCARD_IDS, readingFirst = false) {
     const item = normalizeWordEntry(entry);
 
     const wordEl = document.getElementById(ids.word);
@@ -566,6 +593,8 @@ function renderFlashcardContent(entry, vocabFont, ids = FLASHCARD_IDS) {
         card.classList.toggle('font-jp', vocabFont === 'jp');
         // 發音按鈕要念的內容
         card.dataset.speakWord = item.word || '';
+        card.dataset.speakReading = item.reading || '';
+        card.dataset.speakReadingFirst = readingFirst ? '1' : '';
         card.dataset.speakFont = vocabFont || 'default';
     }
 }
@@ -590,10 +619,32 @@ function speakText(text, vocabFont) {
     synth.speak(u);
 }
 
+// 讀音欄可以用 / 、 , ; 或換行寫多個讀音，念第一個；*…* 是字體標記，念的時候去掉
+function firstReadingOf(reading) {
+    const alts = String(reading ?? '').replace(/\*/g, '')
+        .split(/[\/／、,，;；\n]/).map(x => x.trim()).filter(x => x !== '');
+    return alts.length > 0 ? alts[0] : '';
+}
+
+// 這個單字要念什麼：優先播放讀音時，有讀音就念讀音，否則念單字
+function getSpeakTarget(entry, readingFirst) {
+    const item = normalizeWordEntry(entry);
+    if (readingFirst) {
+        const reading = firstReadingOf(item.reading);
+        if (reading) return reading;
+    }
+    return item.word || '';
+}
+
+function speakFromCardEl(card) {
+    if (!card) return;
+    const reading = (card.dataset.speakReadingFirst === '1') ? firstReadingOf(card.dataset.speakReading) : '';
+    speakText(reading || card.dataset.speakWord, card.dataset.speakFont);
+}
+
 function speakFromCard(event, cardId) {
     event.stopPropagation();   // 不要觸發卡片翻面
-    const card = document.getElementById(cardId);
-    if (card) speakText(card.dataset.speakWord, card.dataset.speakFont);
+    speakFromCardEl(document.getElementById(cardId));
 }
 
 // 這個瀏覽器不支援語音就把按鈕藏起來
@@ -604,7 +655,7 @@ if (!('speechSynthesis' in window)) {
 function updateCardDOMContent() {
     const session = activeVocabSession;
     if (!session || session.currentIndex >= session.unlearnedWords.length) return;
-    renderFlashcardContent(session.unlearnedWords[session.currentIndex], session.vocabFont || 'default');
+    renderFlashcardContent(session.unlearnedWords[session.currentIndex], session.vocabFont || 'default', FLASHCARD_IDS, !!session.readingFirst);
 }
 
 // 意思的顯示：沒有 → 提示文字；一個 → 直接顯示；多個 → 分行並加編號
@@ -702,7 +753,13 @@ function completeVocabTask(taskId, unlearnedWords, messages) {
 
 function toggleCardFlip(containerElement) {
     const card = containerElement.querySelector('.flashcard');
-    if (card) card.classList.toggle('is-flipped');
+    if (!card) return;
+    card.classList.toggle('is-flipped');
+    // 單字卡模式：翻到背面（看答案）時自動播放（測驗答完題的卡片由測驗自己處理）
+    if (card.id === FLASHCARD_IDS.card && card.classList.contains('is-flipped')
+        && activeVocabSession && activeVocabSession.autoPlay) {
+        speakFromCardEl(card);
+    }
 }
 
 // 先轉義，再把 *文字* 套上日文字體

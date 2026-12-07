@@ -1,4 +1,4 @@
-const APP_VERSION = "v1.2.6";
+const APP_VERSION = "v1.3.0";
 
 const modalContent = document.querySelector('#tools-modal .modal-content');
 if (modalContent) {
@@ -19,6 +19,7 @@ const DB_PRESETS = `quickPresets_${DB_VERSION}`; // 新增計畫的「快捷選�
 const DB_VOCAB_LAYOUT = `vocabLayout_${DB_VERSION}`; // 單字輸入/編輯視窗的版面偏好：row(直排) | stack(橫排)
 const DB_PALETTE = `uiPalette_${DB_VERSION}`; // 配色：morandi | paper | dusk
 const DB_ANIM = `uiAnimations_${DB_VERSION}`;   // 動畫：on | off
+const DB_LAZY = `lazySeries_${DB_VERSION}`;     // 懶惰填充中的週期計畫（還沒排進日曆的部分）
 const PALETTES = ['morandi', 'paper', 'dusk'];
 const REVIEW_INTERVALS = [0, 1, 4, 11, 25, 55];
 
@@ -30,6 +31,17 @@ let tasks = [];
 let vocabBanks = [];
 let capacities = [];
 let recentColors = [];
+
+// 懶惰填充：只在當天才把計畫排進日曆，還沒排入的部分存在這裡。
+// 每個項目 = 一個週期計畫系列：
+//   { groupId, groupName, color, weight, enableVocab, interval, startDate,
+//     units: [{ title, vocabBankId }], next: 下一個還沒開始的單元索引,
+//     counter: 間隔計數器, delayed: 到期但負荷不夠而被留著, lastDay: 上次處理的日期,
+//     pending: [{ unitIdx, stage, earliest }]  // 已開始的單元，下一個階段最早可排的日期
+//   }
+let lazySeries = [];
+try { lazySeries = JSON.parse(localStorage.getItem(DB_LAZY) || '[]'); } catch (e) { lazySeries = []; }
+if (!Array.isArray(lazySeries)) lazySeries = [];
 
 // 單字資料的標準格式：{ id: 編號, word: 單字, meanings: [意思, ...], reading: 讀音（單行）, note: 補充（可多行） }
 // 相容舊格式：
@@ -208,6 +220,10 @@ function loadAndMigrateData() {
     tasks = [];
     vocabBanks = []; // 全新環境下，這裡也會是空的 Group 陣列
     console.log('[State] 初始化全新乾淨環境 (V5 雙層結構)');
+}
+
+function saveLazySeries() {
+  localStorage.setItem(DB_LAZY, JSON.stringify(lazySeries));
 }
 
 function saveAllData() {
