@@ -1,4 +1,4 @@
-const APP_VERSION = "v1.3.0";
+const APP_VERSION = "v1.3.0a";
 
 const modalContent = document.querySelector('#tools-modal .modal-content');
 if (modalContent) {

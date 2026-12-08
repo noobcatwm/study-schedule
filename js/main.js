@@ -512,7 +512,10 @@ function toggleShowOverdue() {
 
 function updateShowOverdueButton() {
     const btn = document.getElementById('show-overdue-btn');
-    if (btn) btn.textContent = isShowOverdue() ? '顯示逾期：開' : '顯示逾期：關';
+    if (btn) {
+        btn.textContent = isShowOverdue() ? '顯示逾期：開' : '顯示逾期：關';
+        btn.classList.toggle('off', !isShowOverdue());
+    }
 }
 
 function getOverdueDays(t, todayStr = formatDate(new Date())) {
@@ -642,10 +645,10 @@ function findAvailableDate(targetDateObj, weightToAdd, pendingTasks = []) {
 // 回傳每個單元的起始日偏移（距離起始日幾天）。
 const COUNTER_EPS = 1e-9;
 
-function computeUnitOffsets(count, interval) {
+function computeUnitOffsets(count, interval, initialCounter = 0) {
     const offsets = [];
     let day = 0;
-    let counter = 0;
+    let counter = Math.max(0, initialCounter);
     for (let i = 0; i < count; i++) {
         while (counter > COUNTER_EPS) { day++; counter -= 1; }
         offsets.push(day);
@@ -689,6 +692,7 @@ function makeLazyTask(s, unitIdx, stage, dateStr) {
         dueDate: dateStr,
         weight: s.weight,
         color: s.color,
+        interval: s.interval,   // 生成間隔（只用來在週期計畫管理顯示）
         isCompleted: false
     };
 }
@@ -894,6 +898,7 @@ function saveNewTask() {
                     dueDate: scheduledReviewDateStr, 
                     weight: weight, 
                     color: color, 
+                    interval: interval,
                     isCompleted: false
                 });
                 
@@ -941,6 +946,258 @@ function saveNewTask() {
     if (addTaskOrigin === 'day') openDayModal(selectedDateStr);
 }
 
+// ==========================================
+// 即時切換：一般填充 <-> 懶惰填充（週期計畫管理）
+// ==========================================
+function toggleGroupLazy(groupId) {
+    const series = lazySeries.find(s => s.groupId === groupId);
+    const ok = series ? convertLazyToNormal(series) : convertNormalToLazy(groupId);
+    if (!ok) return;
+    saveAndRefresh();
+    openToolsModal();
+}
+
+// 一般 -> 懶惰：今天之後、還沒完成的計畫先從日曆拿掉，變成「還沒排入」，之後每天依負荷逐步放回來。
+// 已完成的、今天以前的計畫不動。
+function convertNormalToLazy(groupId) {
+    const todayStr = formatDate(new Date());
+    const groupTasks = tasks.filter(t => t.type === 'periodic' && t.groupId === groupId);
+    if (groupTasks.length === 0) return false;
+    const movable = groupTasks.filter(t => !t.isCompleted && t.dueDate > todayStr);
+    if (movable.length === 0) {
+        alert('這個系列在今天之後已經沒有未完成的計畫，不需要改成懶惰填充。');
+        return false;
+    }
+    const weight = movable[0].weight || 0;
+    if (weight > Math.max(...capacities)) {
+        alert('這個系列的預估負荷比每週任何一天的負荷上限都大，懶惰填充永遠排不進去。請先調高每日負荷上限。');
+        return false;
+    }
+    if (!confirm(`改成懶惰填充：今天之後、還沒完成的 ${movable.length} 個計畫會先從日曆拿掉，之後每天依負荷逐步放回來（接下來七天預計的會以虛線顯示）。已完成與今天以前的計畫不受影響。確定嗎？`)) return false;
+
+    // 沒有記錄原本的生成間隔：用各單元第一個計畫日期差的中位數當預設，讓使用者確認
+    const stage1Dates = groupTasks.filter(t => t.stage === 1).map(t => t.dueDate).sort();
+    const gaps = [];
+    for (let i = 1; i < stage1Dates.length; i++) gaps.push(daysBetweenStr(stage1Dates[i - 1], stage1Dates[i]));
+    gaps.sort((a, b) => a - b);
+    const guess = gaps.length > 0 ? gaps[Math.floor(gaps.length / 2)] : 1;
+    const raw = prompt('懶惰填充要用「生成間隔（天）」決定新單元的節奏，可以填 0 或小數：', String(guess));
+    if (raw === null) return false;
+    const interval = parseFloat(raw);
+    if (!Number.isFinite(interval) || interval < 0) {
+        alert('生成間隔要是 0 或正數。');
+        return false;
+    }
+
+    const movableSet = new Set(movable);
+    const byUnit = new Map();   // 單元標題 -> 該單元的所有計畫
+    groupTasks.forEach(t => {
+        if (!byUnit.has(t.title)) byUnit.set(t.title, []);
+        byUnit.get(t.title).push(t);
+    });
+
+    const started = [];     // 第一個計畫已經排進日曆（且不會被拿掉）的單元
+    const unstarted = [];
+    byUnit.forEach((list, title) => {
+        const kept = list.filter(t => !movableSet.has(t));
+        const kept1 = kept.filter(t => t.stage === 1).map(t => t.dueDate).sort();
+        const bankTask = list.find(t => t.vocabBankId);
+        const info = {
+            title: title,
+            vocabBankId: bankTask ? bankTask.vocabBankId : null,
+            keptMaxStage: kept.reduce((mx, t) => Math.max(mx, t.stage || 0), 0),
+            keptLast: kept.reduce((last, t) => (!last || (t.stage || 0) >= last.stage) ? t : last, null),
+            hasMovable: list.some(t => movableSet.has(t)),
+            stage1Date: kept1[0] || list.filter(t => t.stage === 1).map(t => t.dueDate).sort()[0] || ''
+        };
+        (kept1.length > 0 ? started : unstarted).push(info);
+    });
+    started.sort((a, b) => a.stage1Date.localeCompare(b.stage1Date));
+    unstarted.sort((a, b) => a.stage1Date.localeCompare(b.stage1Date));
+
+    const units = started.concat(unstarted).map(u => ({ title: u.title, vocabBankId: u.vocabBankId }));
+    const pending = [];
+    started.forEach((u, idx) => {
+        const m = u.keptMaxStage;
+        if (!u.hasMovable || m >= REVIEW_INTERVALS.length) return;
+        const gap = REVIEW_INTERVALS[m] - REVIEW_INTERVALS[m - 1];
+        pending.push({ unitIdx: idx, stage: m + 1, earliest: addDaysStr(u.keptLast.dueDate, gap) });
+    });
+
+    const lastStart = started.length > 0 ? started[started.length - 1].stage1Date : null;
+    const counter = lastStart ? Math.max(0, interval - daysBetweenStr(lastStart, todayStr)) : 0;
+    const sample = movable[0];
+
+    tasks = tasks.filter(t => !movableSet.has(t));
+    lazySeries.push({
+        groupId: groupId, groupName: sample.groupName, color: sample.color, weight: weight,
+        enableVocab: !!sample.enableVocab, interval: interval, startDate: todayStr,
+        units: units, next: started.length, counter: counter, delayed: false,
+        lastDay: todayStr,   // 今天的已經排好了，從明天開始逐日填充
+        pending: pending
+    });
+    return true;
+}
+
+// 把某個單元從 startStage 開始的各階段排進日曆（第一個階段從 targetDate 起找有空的日子，
+// 之後每個階段在前一階段實際日期之後隔 1、3、7、14、30 天以上）。結果放進 newTasks。
+function placeUnitChain(s, newTasks, unitIdx, startStage, targetDate) {
+    let last = null;
+    for (let st = startStage; st <= REVIEW_INTERVALS.length; st++) {
+        let ideal = targetDate;
+        if (st > startStage) {
+            ideal = new Date(last);
+            ideal.setDate(ideal.getDate() + REVIEW_INTERVALS[st - 1] - REVIEW_INTERVALS[st - 2]);
+        }
+        const ds = findAvailableDate(ideal, s.weight, newTasks);
+        newTasks.push(makeLazyTask(s, unitIdx, st, ds));
+        last = parseDateStr(ds);
+    }
+}
+
+// 這個系列目前的生成間隔文字：懶惰填充與有記錄的用精確值，舊計畫沒有記錄就推算（標「約」）
+function getGroupIntervalText(groupId) {
+    const series = lazySeries.find(s => s.groupId === groupId);
+    if (series) return String(series.interval);
+    const list = tasks.filter(t => t.type === 'periodic' && t.groupId === groupId);
+    const rec = list.find(t => typeof t.interval === 'number');
+    if (rec) return String(rec.interval);
+    const dates = list.filter(t => t.stage === 1).map(t => t.dueDate).sort();
+    if (dates.length < 2) return '未知';
+    const gaps = [];
+    for (let i = 1; i < dates.length; i++) gaps.push(daysBetweenStr(dates[i - 1], dates[i]));
+    gaps.sort((a, b) => a - b);
+    return '約 ' + gaps[Math.floor(gaps.length / 2)];
+}
+
+// 更改生成間隔（一般填充、懶惰填充都可以）。
+//   懶惰填充：只影響「還沒開始的單元」，下一個單元的等待天數跟著增減。
+//   一般填充：還沒開始的單元（第一個計畫在今天之後、還沒完成）會依新間隔重新排；
+//             已開始的單元不動。
+function changeGroupInterval(groupId) {
+    const series = lazySeries.find(s => s.groupId === groupId);
+    const todayStr = formatDate(new Date());
+
+    if (series) {
+        if (series.next >= series.units.length) {
+            alert('這個系列的單元都已經開始了，改生成間隔不會有影響。');
+            return;
+        }
+        const raw = prompt(`新的生成間隔（天，可填 0 或小數）。目前是 ${series.interval}：`, String(series.interval));
+        if (raw === null) return;
+        const iv = parseFloat(raw);
+        if (!Number.isFinite(iv) || iv < 0) return alert('生成間隔要是 0 或正數。');
+        // 下一個單元還要等的天數，跟著新舊間隔的差一起增減（不會小於 0）
+        if (!series.delayed) series.counter = Math.max(0, series.counter + (iv - series.interval));
+        series.interval = iv;
+        saveAndRefresh();
+        openToolsModal();
+        return;
+    }
+
+    const groupTasks = tasks.filter(t => t.type === 'periodic' && t.groupId === groupId);
+    if (groupTasks.length === 0) return;
+    const byUnit = new Map();
+    groupTasks.forEach(t => {
+        if (!byUnit.has(t.title)) byUnit.set(t.title, []);
+        byUnit.get(t.title).push(t);
+    });
+    const started = [];
+    const unstarted = [];
+    byUnit.forEach((list, title) => {
+        const s1 = list.filter(t => t.stage === 1).sort((a, b) => a.dueDate.localeCompare(b.dueDate))[0];
+        const isFuture = s1 ? (!s1.isCompleted && s1.dueDate > todayStr) : false;
+        const bankTask = list.find(t => t.vocabBankId);
+        const info = {
+            title: title, list: list, stage1Date: s1 ? s1.dueDate : '',
+            vocabBankId: bankTask ? bankTask.vocabBankId : null
+        };
+        (isFuture ? unstarted : started).push(info);
+    });
+    if (unstarted.length === 0) {
+        alert('這個系列還沒開始的單元已經沒有了，改生成間隔不會有影響。');
+        return;
+    }
+    started.sort((a, b) => a.stage1Date.localeCompare(b.stage1Date));
+    unstarted.sort((a, b) => a.stage1Date.localeCompare(b.stage1Date));
+
+    // 沒有記錄原本的間隔：用現有各單元第一個計畫的日期差中位數當預設
+    const dates = started.concat(unstarted).map(u => u.stage1Date).filter(Boolean).sort();
+    const gaps = [];
+    for (let i = 1; i < dates.length; i++) gaps.push(daysBetweenStr(dates[i - 1], dates[i]));
+    gaps.sort((a, b) => a - b);
+    const guess = gaps.length > 0 ? gaps[Math.floor(gaps.length / 2)] : 1;
+    const raw = prompt(`新的生成間隔（天，可填 0 或小數）。還沒開始的 ${unstarted.length} 個單元會依新間隔重新排，已開始的不動。目前大約是 ${guess}：`, String(guess));
+    if (raw === null) return;
+    const iv = parseFloat(raw);
+    if (!Number.isFinite(iv) || iv < 0) return alert('生成間隔要是 0 或正數。');
+
+    const sample = unstarted[0].list[0];
+    const s = {
+        groupId: groupId, groupName: sample.groupName, color: sample.color, weight: sample.weight || 0,
+        enableVocab: !!sample.enableVocab, interval: iv,
+        units: unstarted.map(u => ({ title: u.title, vocabBankId: u.vocabBankId }))
+    };
+
+    // 拿掉還沒開始單元的未完成計畫，再依新間隔重排
+    const removeSet = new Set();
+    unstarted.forEach(u => u.list.forEach(t => { if (!t.isCompleted) removeSet.add(t); }));
+    tasks = tasks.filter(t => !removeSet.has(t));
+
+    // 有已開始單元：新單元從「最後一個已開始單元」之後隔新間隔起算（最早明天）；
+    // 全部都還沒開始：維持第一個單元原本的日期
+    let base, counter = 0;
+    const tomorrow = parseDateStr(addDaysStr(todayStr, 1));
+    if (started.length > 0 && started[started.length - 1].stage1Date) {
+        base = parseDateStr(todayStr);
+        counter = Math.max(0, iv - daysBetweenStr(started[started.length - 1].stage1Date, todayStr));
+    } else {
+        base = parseDateStr(unstarted[0].stage1Date || addDaysStr(todayStr, 1));
+    }
+    const offsets = computeUnitOffsets(unstarted.length, iv, counter);
+    const newTasks = [];
+    for (let i = 0; i < unstarted.length; i++) {
+        let target = new Date(base);
+        target.setDate(target.getDate() + offsets[i]);
+        if (target < tomorrow) target = new Date(tomorrow);
+        placeUnitChain(s, newTasks, i, 1, target);
+    }
+    tasks = tasks.concat(newTasks);
+    tasks.forEach(t => { if (t.type === 'periodic' && t.groupId === groupId) t.interval = iv; });
+    saveAndRefresh();
+    openToolsModal();
+}
+
+// 懶惰 -> 一般：把還沒排入的計畫立刻全部排進日曆（依每日負荷順延，規則和一般填充相同）。
+function convertLazyToNormal(s) {
+    const todayStr = formatDate(new Date());
+    if (!confirm(`改成一般填充：還沒排入的計畫（約 ${lazyRemainingCount(s)} 個）會立刻全部排進日曆，依每日負荷順延。確定嗎？`)) return false;
+
+    const newTasks = [];
+    const placeChain = (unitIdx, startStage, targetDate) => placeUnitChain(s, newTasks, unitIdx, startStage, targetDate);
+
+    // 已開始單元的後續階段（最早可排日在今天以前的，從今天算）
+    s.pending.slice().sort((a, b) => a.earliest.localeCompare(b.earliest)).forEach(p => {
+        const from = p.earliest < todayStr ? todayStr : p.earliest;
+        placeChain(p.unitIdx, p.stage, parseDateStr(from));
+    });
+
+    // 還沒開始的單元：從計數器剩下的天數接著排
+    const base = parseDateStr(s.startDate > todayStr ? s.startDate : todayStr);
+    const remaining = s.units.length - s.next;
+    const offsets = computeUnitOffsets(remaining, s.interval, s.delayed ? 0 : s.counter);
+    for (let i = 0; i < remaining; i++) {
+        const target = new Date(base);
+        target.setDate(target.getDate() + offsets[i]);
+        placeChain(s.next + i, 1, target);
+    }
+
+    tasks = tasks.concat(newTasks);
+    tasks.forEach(t => { if (t.type === 'periodic' && t.groupId === s.groupId) t.interval = s.interval; });
+    lazySeries = lazySeries.filter(x => x !== s);
+    return true;
+}
+
 function openToolsModal() {
     const today = new Date();
     document.getElementById('clear-month-input').value = `${today.getFullYear()}-${String(today.getMonth()+1).padStart(2,'0')}`;
@@ -975,7 +1232,10 @@ function openToolsModal() {
                 <span style="font-weight:bold;">${escapeHtml(g.name)}${g.lazy ? '（懶惰填充中）' : ''}</span>
                 <span style="font-size:0.8rem; color:var(--sub-text);">總進度: ${g.completed}/${g.total}</span>
             </div>
+            <div style="font-size:0.8rem; color:var(--sub-text);">生成間隔：${getGroupIntervalText(gId)}${getGroupIntervalText(gId) === '未知' ? '' : ' 天'}</div>
             <div style="display:flex; gap:10px; width:100%;">
+                <button class="action-btn" style="flex:1; border:1px solid var(--border);" onclick="changeGroupInterval('${gId}')">更改生成間隔</button>
+                <button class="action-btn" style="flex:1; border:1px solid var(--border);" onclick="toggleGroupLazy('${gId}')">${g.lazy ? '改成一般填充' : '改成懶惰填充'}</button>
                 <button class="action-btn delete-btn" style="flex:1;" onclick="deletePeriodicGroup('${gId}')">刪除整個群組</button>
             </div>
             </div>

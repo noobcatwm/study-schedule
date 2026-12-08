@@ -1,39 +1,45 @@
-/* ===== 配色：莫蘭迪（預設）／墨綠紙／靜謐藍紫，各有深、淺兩種 ===== */
+/* ===== 配色：高對比（預設；原莫蘭迪）／墨綠紙／靜謐藍紫，各有深、淺兩種 ===== */
 :root {
-    --bg:#1e2123; --card-bg:#2a2e31; --text:#e9e5de; --sub-text:#9d9d97;
-    --primary:#5f7f79; --primary-ink:#9dbdb5; --accent:#5f7f79;
-    --exam-red:#c4817c; --success-green:#8fb08f; --warning-orange:#d0a977; --border:#3a4044;
-    --past-bg:#1a1d1f; --today-bg:#26332f; --shadow:0 -6px 24px rgba(0,0,0,.45);
+    --bg:#050608; --card-bg:#0e1217; --text:#e6f3ff; --sub-text:#9db8d1;
+    --primary:#2b78c8; --primary-ink:#a6d4ff; --accent:#2b78c8;
+    --exam-red:#ff8f8f; --success-green:#7fe3a4; --warning-orange:#ffd27a; --border:#2b3a4a;
+    --past-bg:#000000; --today-bg:#0f2237; --shadow:0 -6px 24px rgba(0,0,0,.7);
+    --btn-export:#aad1f8; --btn-export-fg:#0a0e12; --btn-import:#5fa8f2; --btn-import-fg:#0a0e12; --btn-delay:#137fec; --btn-delay-fg:#0a0e12; --btn-overdue:#0e5caa; --btn-overdue-fg:#ffffff;
 }
 body.light-theme {
-    --bg:#ebe7e0; --card-bg:#f7f4ef; --text:#373a3c; --sub-text:#777873;
-    --primary:#5f7f79; --primary-ink:#4d6b66; --accent:#5f7f79;
-    --exam-red:#b4655f; --success-green:#6f956f; --warning-orange:#b98d58; --border:#d8d2c7;
-    --past-bg:#e1ddd4; --today-bg:#dde8e3; --shadow:0 -6px 24px rgba(70,60,50,.16);
+    --bg:#ffffff; --card-bg:#ffffff; --text:#14181d; --sub-text:#4a5563;
+    --primary:#14304f; --primary-ink:#14304f; --accent:#14304f;
+    --exam-red:#b3261e; --success-green:#1b7a3a; --warning-orange:#8a5a00; --border:#b8c2cc;
+    --past-bg:#eef1f4; --today-bg:#e2edf9; --shadow:0 -6px 24px rgba(20,24,29,.18);
+    --btn-export:#0d3977; --btn-export-fg:#ffffff; --btn-import:#1354ae; --btn-import-fg:#ffffff; --btn-delay:#2374e7; --btn-delay-fg:#ffffff; --btn-overdue:#6ca3ef; --btn-overdue-fg:#0a0e12;
 }
 body[data-palette="paper"] {
     --bg:#1c211d; --card-bg:#272d28; --text:#ece8dc; --sub-text:#9a9f92;
     --primary:#4f7a62; --primary-ink:#9cc3a8; --accent:#4f7a62;
     --exam-red:#c9766a; --success-green:#8fbf8a; --warning-orange:#d7b061; --border:#38403a;
     --past-bg:#181c19; --today-bg:#25342b;
+    --btn-export:#b2dcc7; --btn-export-fg:#0a0e12; --btn-import:#79c39e; --btn-import-fg:#0a0e12; --btn-delay:#49a275; --btn-delay-fg:#0a0e12; --btn-overdue:#367857; --btn-overdue-fg:#ffffff;
 }
 body.light-theme[data-palette="paper"] {
     --bg:#f1ede0; --card-bg:#fbf8ee; --text:#2b3028; --sub-text:#6f7568;
     --primary:#3f6b52; --primary-ink:#35604a; --accent:#3f6b52;
     --exam-red:#b4584c; --success-green:#5f9560; --warning-orange:#b58a2e; --border:#ddd6c2;
     --past-bg:#e8e3d2; --today-bg:#dfe9d8;
+    --btn-export:#25563d; --btn-export-fg:#ffffff; --btn-import:#347957; --btn-import-fg:#ffffff; --btn-delay:#46a475; --btn-delay-fg:#0a0e12; --btn-overdue:#77c59e; --btn-overdue-fg:#0a0e12;
 }
 body[data-palette="dusk"] {
     --bg:#171a26; --card-bg:#212536; --text:#e6e8f2; --sub-text:#9296ad;
     --primary:#6b72b8; --primary-ink:#a9afe6; --accent:#6b72b8;
     --exam-red:#d9808f; --success-green:#7fc4a8; --warning-orange:#d9b27c; --border:#31364d;
     --past-bg:#131621; --today-bg:#252a45;
+    --btn-export:#c3c0ed; --btn-export-fg:#0a0e12; --btn-import:#8f88dd; --btn-import-fg:#0a0e12; --btn-delay:#5b51cd; --btn-delay-fg:#ffffff; --btn-overdue:#3a30a6; --btn-overdue-fg:#ffffff;
 }
 body.light-theme[data-palette="dusk"] {
     --bg:#eceef7; --card-bg:#f9faff; --text:#26293d; --sub-text:#6b6f8a;
     --primary:#5a62a8; --primary-ink:#4a5296; --accent:#5a62a8;
     --exam-red:#c4586b; --success-green:#4f9e84; --warning-orange:#b88a4e; --border:#d3d7ea;
     --past-bg:#e1e4f0; --today-bg:#dfe3f6;
+    --btn-export:#2d2673; --btn-export-fg:#ffffff; --btn-import:#3e36a1; --btn-import-fg:#ffffff; --btn-delay:#6057c7; --btn-delay-fg:#ffffff; --btn-overdue:#9a94db; --btn-overdue-fg:#0a0e12;
 }
 
 * { 
@@ -765,9 +771,9 @@ body, .header-area, .calendar-head, .bottom-nav, .today-card, .modal-content, .t
 .pal-dots { display: flex; }
 .pal-dots i { width: 18px; height: 18px; border-radius: 50%; margin-left: -5px; border: 2px solid var(--card-bg); }
 .pal-dots i:first-child { margin-left: 0; }
-.palette-opt[data-palette="morandi"] i:nth-child(1) { background: #5f7f79; }
-.palette-opt[data-palette="morandi"] i:nth-child(2) { background: #d0a977; }
-.palette-opt[data-palette="morandi"] i:nth-child(3) { background: #c4817c; }
+.palette-opt[data-palette="morandi"] i:nth-child(1) { background: #2b78c8; }
+.palette-opt[data-palette="morandi"] i:nth-child(2) { background: #a6d4ff; }
+.palette-opt[data-palette="morandi"] i:nth-child(3) { background: #14304f; }
 .palette-opt[data-palette="paper"] i:nth-child(1) { background: #3f6b52; }
 .palette-opt[data-palette="paper"] i:nth-child(2) { background: #b58a2e; }
 .palette-opt[data-palette="paper"] i:nth-child(3) { background: #b4584c; }
@@ -932,3 +938,82 @@ html, body, button, input, select, textarea { touch-action: manipulation; }
 }
 .task-item.lazy-preview, .task-item.lazy-preview:active { cursor: default; }
 .lazy-preview-note { font-size: 0.78rem; opacity: 0.7; margin: 4px 0 -2px; }
+
+/* 進階工具的四個按鈕：每個配色各自一組顏色（匯出／匯入／順延／顯示逾期） */
+.primary-btn.tool-btn { background: var(--c); color: var(--fg); box-shadow: 0 4px 14px color-mix(in srgb, var(--c) 32%, transparent); }
+.tool-export  { --c: var(--btn-export);  --fg: var(--btn-export-fg); }
+.tool-import  { --c: var(--btn-import);  --fg: var(--btn-import-fg); }
+.tool-delay   { --c: var(--btn-delay);   --fg: var(--btn-delay-fg); }
+.tool-overdue { --c: var(--btn-overdue); --fg: var(--btn-overdue-fg); }
+.tool-overdue.off { opacity: .6; }
+
+/* ==========================================
+   高對比配色的科技感：霓虹光暈、格線背景、掃描線
+   （只作用在「高對比」配色；關閉動畫時脈動與掃描線都會停止）
+   ========================================== */
+body[data-palette="morandi"] { --neon: #4fc3ff; }
+body.light-theme[data-palette="morandi"] { --neon: #14304f; }
+
+/* 背景：細格線 + 頂部微光（淺色像藍圖紙，深色像儀表板） */
+body[data-palette="morandi"] {
+    background-color: var(--bg);
+    background-image:
+        linear-gradient(color-mix(in srgb, var(--neon) 8%, transparent) 1px, transparent 1px),
+        linear-gradient(90deg, color-mix(in srgb, var(--neon) 8%, transparent) 1px, transparent 1px),
+        radial-gradient(ellipse 80% 40% at 50% -8%, color-mix(in srgb, var(--neon) 18%, transparent), transparent 70%);
+    background-size: 30px 30px, 30px 30px, 100% 100%;
+    background-attachment: fixed;
+}
+body.light-theme[data-palette="morandi"] {
+    background-image:
+        linear-gradient(color-mix(in srgb, var(--neon) 9%, transparent) 1px, transparent 1px),
+        linear-gradient(90deg, color-mix(in srgb, var(--neon) 9%, transparent) 1px, transparent 1px);
+    background-size: 30px 30px, 30px 30px;
+}
+
+/* 標題：發光文字 + 底下一條來回掃過的光線 */
+body[data-palette="morandi"] .header-title { text-shadow: 0 0 10px color-mix(in srgb, var(--neon) 70%, transparent); }
+body.light-theme[data-palette="morandi"] .header-title { text-shadow: none; }
+body[data-palette="morandi"] .header-area { position: relative; }
+body[data-palette="morandi"] .header-area::after {
+    content: ""; position: absolute; left: 0; right: 0; bottom: 0; height: 2px; pointer-events: none;
+    background: linear-gradient(90deg, transparent 0%, var(--neon) 50%, transparent 100%);
+    background-size: 40% 100%; background-repeat: no-repeat;
+    animation: techSweep 3.2s linear infinite;
+}
+@keyframes techSweep { from { background-position: -40% 0; } to { background-position: 140% 0; } }
+
+/* 卡片：帶一點霓虹色的邊框與光暈；淺色用硬陰影，像製圖線稿 */
+body[data-palette="morandi"] .day-cell:not(.today):not(.exam-day) {
+    border-color: color-mix(in srgb, var(--neon) 26%, var(--border));
+}
+body[data-palette="morandi"] .task-item:not(.lazy-preview) {
+    box-shadow: 0 0 12px -5px var(--neon), inset 0 0 0 1px color-mix(in srgb, var(--neon) 16%, transparent);
+}
+body.light-theme[data-palette="morandi"] .task-item:not(.lazy-preview) {
+    box-shadow: 2px 2px 0 color-mix(in srgb, var(--neon) 28%, transparent), inset 0 0 0 1px color-mix(in srgb, var(--neon) 22%, transparent);
+}
+body[data-palette="morandi"] .modal-content {
+    border-top: 1px solid var(--neon);
+    box-shadow: 0 -6px 28px -6px color-mix(in srgb, var(--neon) 50%, transparent);
+}
+body[data-palette="morandi"] .bottom-nav { border-top-color: color-mix(in srgb, var(--neon) 55%, var(--border)); }
+body[data-palette="morandi"] .nav-btn.active { text-shadow: 0 0 10px color-mix(in srgb, var(--neon) 80%, transparent); }
+body.light-theme[data-palette="morandi"] .nav-btn.active { text-shadow: none; text-decoration: underline; text-underline-offset: 6px; }
+
+/* 今天：霓虹邊框，緩慢脈動 */
+body[data-palette="morandi"] .day-cell.today {
+    background: color-mix(in srgb, var(--neon) 12%, var(--card-bg));
+    border-color: var(--neon);
+    animation: techPulse 2.6s ease-in-out infinite;
+}
+@keyframes techPulse {
+    0%, 100% { box-shadow: 0 0 5px color-mix(in srgb, var(--neon) 35%, transparent), inset 0 0 6px color-mix(in srgb, var(--neon) 14%, transparent); }
+    50%      { box-shadow: 0 0 15px color-mix(in srgb, var(--neon) 65%, transparent), inset 0 0 10px color-mix(in srgb, var(--neon) 26%, transparent); }
+}
+
+/* 按鈕與圓點：微光 */
+body[data-palette="morandi"] .primary-btn:not(.tool-btn) { box-shadow: 0 0 16px -2px color-mix(in srgb, var(--neon) 55%, transparent); }
+body.light-theme[data-palette="morandi"] .primary-btn:not(.tool-btn) { box-shadow: 3px 3px 0 color-mix(in srgb, var(--neon) 30%, transparent); }
+body[data-palette="morandi"] .dot:not(.hollow) { filter: drop-shadow(0 0 3px color-mix(in srgb, var(--neon) 80%, transparent)); }
+body.light-theme[data-palette="morandi"] .dot:not(.hollow) { filter: none; }

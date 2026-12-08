@@ -125,7 +125,7 @@
         </ol>
 
         <h4>外觀</h4>
-        <div>「進階工具」可選三種配色（莫蘭迪、墨綠紙、靜謐藍紫），也可以關閉動畫效果。標題列的按鈕可切換淺色與深色。</div>
+        <div>「進階工具」可選三種配色（高對比、墨綠紙、靜謐藍紫；高對比的深色是近黑底配淺藍、帶霓虹光暈與格線的科技感，淺色是純白底配墨色、像藍圖線稿；關閉動畫效果會停掉脈動與掃描線），也可以關閉動畫效果。標題列的按鈕可切換淺色與深色。</div>
       </div>
 
       <!-- 2. 計畫與日曆 -->
@@ -161,6 +161,8 @@
           <li>如果很多天沒開 App，不會補排過去的日子，也不會一次塞很多單元；留著的計畫從今天開始放。</li>
           <li>「全體未完成計畫順延一天」會連還沒排入的部分一起往後一天；「週期計畫管理」會顯示「懶惰填充中」，並把還沒排入的計畫算進總進度，刪除整個群組時也會一併移除。</li>
           <li>預估負荷如果比每週任何一天的負荷上限都大，懶惰填充永遠排不進去，新增時會被擋下來。</li>
+          <li><b>更改生成間隔</b>：週期計畫管理的每個系列會顯示目前的生成間隔（沒有記錄的舊計畫會標示「約」，是用現有單元的日期差推算的），並有「更改生成間隔」按鈕，一般填充與懶惰填充都可以改。只影響<b>還沒開始的單元</b>，已經開始的不動。一般填充：還沒開始的單元會從最後一個已開始的單元起算，依新間隔重新排（最早從明天）。懶惰填充：下一個單元要等的天數會跟著新舊間隔的差增減。</li>
+          <li><b>隨時切換</b>：進階工具 > 週期計畫管理，每個系列都有「改成懶惰填充／改成一般填充」按鈕。改成懶惰填充時，今天之後、還沒完成的計畫會先從日曆拿掉，之後逐日放回來（會請你確認生成間隔，預設是從現有單元推算）；已完成與今天以前的不受影響。改成一般填充時，還沒排入的計畫會立刻全部排進日曆，依每日負荷順延。</li>
         </ul>
 
         <h4>負荷力與自動排程</h4>
@@ -385,7 +387,7 @@
       <div class="section-title" style="margin-top: 0;">外觀</div>
       <div class="task-list">
         <div class="palette-picker" id="palette-picker">
-          <button class="palette-opt" data-palette="morandi" onclick="setPalette('morandi')"><span class="pal-dots"><i></i><i></i><i></i></span>莫蘭迪</button>
+          <button class="palette-opt" data-palette="morandi" onclick="setPalette('morandi')"><span class="pal-dots"><i></i><i></i><i></i></span>高對比</button>
           <button class="palette-opt" data-palette="paper" onclick="setPalette('paper')"><span class="pal-dots"><i></i><i></i><i></i></span>墨綠紙</button>
           <button class="palette-opt" data-palette="dusk" onclick="setPalette('dusk')"><span class="pal-dots"><i></i><i></i><i></i></span>靜謐藍紫</button>
         </div>
@@ -394,20 +396,20 @@
 
       <div class="section-title">全域操作</div>
       <div class="task-list">
-        <button class="primary-btn" style="background: var(--primary); margin-bottom: 5px;" onclick="exportData()">
+        <button class="primary-btn tool-btn tool-export" style="margin-bottom: 5px;" onclick="exportData()">
           匯出備份 (下載設定檔)
         </button>
         <!-- 匯入按鈕利用 label 包裝 input file，讓外觀維持按鈕的樣子 -->
-        <label class="primary-btn" style="background: var(--success-green); text-align: center; cursor: pointer;">
+        <label class="primary-btn tool-btn tool-import" style="text-align: center; cursor: pointer;">
           匯入備份 (還原設定檔)
           <input type="file" accept=".json" style="display: none;" onchange="importData(event)">
         </label>
         <div id="last-backup-info" style="font-size: 0.78rem; opacity: 0.7; text-align: center; margin-bottom: 8px;"></div>
 
-        <button class="primary-btn" style="background: var(--warning-orange); margin-bottom: 5px;" onclick="delayAllTasks()">
+        <button class="primary-btn tool-btn tool-delay" style="margin-bottom: 5px;" onclick="delayAllTasks()">
           全體未完成計畫順延一天 (休息)
         </button>
-        <button class="primary-btn" id="show-overdue-btn" style="background: var(--accent); margin-bottom: 5px;" onclick="toggleShowOverdue()">
+        <button class="primary-btn tool-btn tool-overdue" id="show-overdue-btn" style="margin-bottom: 5px;" onclick="toggleShowOverdue()">
           顯示逾期：開
         </button>
         <div style="font-size: 0.75rem; opacity: 0.6; margin-bottom: 5px;">開啟時，過期沒完成的計畫會標示逾期，並集中顯示在「今天」畫面。</div>
@@ -422,7 +424,7 @@
 
       <div class="section-title">週期計畫管理 (Series)</div>
       <div style="font-size: 0.8rem; color: var(--sub-text); margin-bottom: 10px;">
-        管理背後自動生成的長跨度任務，可直接刪除超出視窗的計畫。
+        管理背後自動生成的長跨度任務，可直接刪除超出視窗的計畫，也可以隨時在「一般填充」與「懶惰填充」之間切換。
       </div>
       <div class="task-list" id="periodic-manager-list"></div>
     </div>
