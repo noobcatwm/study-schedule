@@ -88,6 +88,7 @@ function getQuizSettings(task) {
     const mode = getGroupStudyMode(group);
     return {
         mixed: (mode === 'mixed'),
+        dictation: (mode === 'dictation'),   // 聽寫：播放發音，輸入單字或讀音
         choice: (mode === 'choice' || mode === 'mixed'),
         spell: (mode === 'spelling' || mode === 'mixed'),
         spellTarget: getGroupSpellTarget(group),
@@ -155,6 +156,21 @@ function buildMixedQuizQueue(entries, settings) {
 //   混合：見 buildMixedQuizQueue
 function buildQuizQueue(entries, settings = { choice: true, spell: false, spellTarget: 'word' }) {
     if (settings.mixed) return buildMixedQuizQueue(entries, settings);
+
+    // 聽寫：每個單字一題（拼讀音需要有讀音），不看意思
+    if (settings.dictation) {
+        const dq = [];
+        entries.forEach(entry => {
+            if (!entry.word) return;
+            if (settings.spellTarget === 'reading') {
+                if (quizNorm(entry.reading) === '') return;
+                dq.push({ type: 'spell', target: 'reading', entry: entry, meaning: null, dictation: true });
+            } else {
+                dq.push({ type: 'spell', target: 'word', entry: entry, meaning: null, dictation: true });
+            }
+        });
+        return shuffleArray(dq);
+    }
 
     const queue = [];
     entries.forEach(entry => {
@@ -290,9 +306,9 @@ function judgeSpelling(q, typed, pool) {
         };
     }
 
-    // 拼單字：另一個「也有同樣意思」的單字（近義詞）也算對
+    // 拼單字：另一個「也有同樣意思」的單字（近義詞）也算對（聽寫只聽發音，不接受近義詞）
     const accepted = [q.entry.word];
-    pool.forEach(e => {
+    if (!q.dictation) pool.forEach(e => {
         if (quizNorm(e.word) === quizNorm(q.entry.word)) return;
         if (e.meanings.some(m => quizNorm(m) === quizNorm(q.meaning))) accepted.push(e.word);
     });
@@ -307,6 +323,11 @@ function judgeSpelling(q, typed, pool) {
 // 開始 / 結束
 // ------------------------------------------
 function quizEmptyMessage(settings) {
+    if (settings.dictation) {
+        return settings.spellTarget === 'reading'
+            ? '這個單字庫目前沒有可以聽寫的單字（聽寫讀音需要填寫讀音）。\n請先補上，或到「單字」畫面更改學習模式。'
+            : '這個單字庫目前沒有可以聽寫的單字。';
+    }
     const needReading = settings.spell && settings.spellTarget === 'reading';
     const needMeaning = settings.choice || (settings.spell && settings.spellTarget === 'word');
     let need = '意思';
@@ -419,6 +440,15 @@ function renderQuizCard(q, vocabFont) {
         fitTextToWidth(textEl, '1.6rem');
     };
 
+    if (q.dictation) {
+        labelEl.innerText = (q.target === 'reading') ? '聽發音，輸入讀音' : '聽發音，輸入單字';
+        textEl.className = 'quiz-card-meaning';
+        textEl.style.fontSize = '';
+        textEl.innerHTML = '<button type="button" class="dictation-btn" onclick="playDictation(event)">🔊 播放</button>';
+        renderSpellHint(q, textEl, vocabFont);
+        return;
+    }
+
     if (q.type === 'w2m') {
         labelEl.innerText = '選出正確的意思';
         showWord();
@@ -459,6 +489,18 @@ function renderSpellHint(q, textEl, vocabFont) {
     hintEl.innerHTML = parseMixedFontText(buildSpellHint(q.entry.word, difficulty), vocabFont);
     hintEl.style.display = '';
     hintEl.style.fontSize = textEl.style.fontSize;       // 與題目縮放後的字級一致
+}
+
+// 聽寫：播放這題單字的發音（一律念單字本身，不念讀音，免得直接洩漏答案）
+function playDictation(event) {
+    if (event) event.stopPropagation();
+    const s = activeQuizSession;
+    if (!s || !s.current) return;
+    if (!('speechSynthesis' in window)) {
+        alert('這個瀏覽器不支援語音播放，無法聽寫。');
+        return;
+    }
+    speakText(s.current.question.entry.word, s.vocabFont);
 }
 
 function resetSpellArea(q) {
@@ -533,6 +575,7 @@ function showQuizQuestion() {
     body.classList.remove('no-anim');
 
     if (isSpell) document.getElementById('quiz-spell-input').focus({ preventScroll: true });
+    if (q.dictation) playDictation();   // 聽寫：換題就自動播放一次（從按鈕操作進來，手機瀏覽器才允許出聲）
 }
 
 // 作答後的共通處理（選擇題與拼寫題共用）

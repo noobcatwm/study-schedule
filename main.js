@@ -176,6 +176,7 @@ function renderCalendar() {
     today.setHours(0,0,0,0);
     const todayStr = formatDate(today);
     const lazyPreview = getLazyPreview();   // 懶惰填充：今天之後七天預計填充的計畫
+    const heatOn = isHeatOn();              // 負荷熱度圖
     
     let startMonth = new Date(today.getFullYear(), today.getMonth() - 1, 1);
     
@@ -241,7 +242,24 @@ function renderCalendar() {
             return true;
         }).map(t => `<div class="dot hollow" style="border-color: ${t.color}"></div>`).join('');
         
-        cell.innerHTML = `<div class="day-num">${d}</div><div class="dots-container">${dotsHtml}</div>`;
+        // 負荷熱度圖：今天起每天的「剩餘負荷 / 當天上限」。底色越深越滿，超過上限會有一圈警示光；
+        // 今天之後七天會把懶惰填充預計排入的計畫一起算進去，看得出會不會擠在一起、哪天有空。
+        let heatHtml = '';
+        if (heatOn && dateObj >= today) {
+            const previewLoad = (lazyPreview.get(dateStr) || []).reduce((s, t) => s + (t.weight || 0), 0);
+            const load = getDailyLoad(dateStr) + previewLoad;
+            const cap = capacities[dateObj.getDay()];
+            const ratio = cap > 0 ? load / cap : (load > 0 ? 2 : 0);
+            if (load > 0) {
+                const over = ratio > 1 + 1e-9;
+                cell.classList.add('has-heat');
+                cell.style.setProperty('--heat', Math.min(ratio, 1).toFixed(2));
+                if (over) cell.classList.add('heat-over');
+                heatHtml = `<div class="heat-bar${over ? ' over' : ''}"><i style="width:${Math.min(100, Math.round(ratio * 100))}%"></i></div>`;
+            }
+        }
+
+        cell.innerHTML = `<div class="day-num">${d}</div><div class="dots-container">${dotsHtml}</div>${heatHtml}`;
         cell.onclick = () => openDayModal(dateStr);
         grid.appendChild(cell);
     }
@@ -577,25 +595,28 @@ function renderToday() {
         html += buildTaskItemsHtml(dayTasks.concat(mergedOverdue), false, true);
     }
     list.innerHTML = html;
+    if (typeof renderTodayStats === 'function') renderTodayStats();
 }
 
 // 底部切換列：今天 / 日曆 / 單字
 function switchView(name) {
     currentView = name;
-    ['today', 'calendar', 'vocab'].forEach(v => {
+    const VIEWS = ['today', 'calendar', 'vocab', 'stats'];
+    VIEWS.forEach(v => {
         document.getElementById('view-' + v).classList.toggle('active', v === name);
     });
     document.querySelectorAll('#bottom-nav .nav-btn').forEach(b => {
         b.classList.toggle('active', b.dataset.view === name);
     });
 
-    document.getElementById('bottom-nav').style.setProperty('--idx', ['today', 'calendar', 'vocab'].indexOf(name));
+    document.getElementById('bottom-nav').style.setProperty('--idx', VIEWS.indexOf(name));
 
     if (name === 'today') { staggerIn(document.getElementById('today-task-list')); renderToday(); }
     if (name === 'vocab' && typeof renderVocabManager === 'function') {
         staggerIn(document.getElementById('vocab-group-list'));
         renderVocabManager();
     }
+    if (name === 'stats' && typeof renderStats === 'function') renderStats();
     if (name === 'calendar' && !calendarInitScrolled) {
         // 日曆畫面第一次顯示時才捲動（隱藏狀態下設定 scrollTop 無效）
         calendarInitScrolled = true;
@@ -605,7 +626,10 @@ function switchView(name) {
 
 function toggleComplete(id) {
     let t = tasks.find(x => x.id === id);
-    if (t) { t.isCompleted = !t.isCompleted; if (t.isCompleted) justCompletedId = id; }
+    if (t) {
+        t.isCompleted = !t.isCompleted;
+        if (t.isCompleted) { justCompletedId = id; if (typeof celebrateComplete === 'function') celebrateComplete(t); }
+    }
     saveAndRefresh();
     justCompletedId = null;
 }
@@ -623,6 +647,12 @@ function getDailyLoad(dateStr, pendingTasks = []) {
     let load2 = pendingTasks.filter(t => t.dueDate === dateStr && !t.isCompleted && t.type !== 'exam')
                 .reduce((sum, t) => sum + (t.weight || 0), 0);
     return load1 + load2;
+}
+
+// 懶惰填充用的負荷：當天排定的全部計畫（不管完成了沒），這樣打勾完成不會讓空位變多、改變填充結果
+function getPlannedLoad(dateStr) {
+    return tasks.filter(t => t.dueDate === dateStr && t.type !== 'exam')
+                .reduce((sum, t) => sum + (t.weight || 0), 0);
 }
 
 function findAvailableDate(targetDateObj, weightToAdd, pendingTasks = []) {
@@ -760,7 +790,7 @@ function processLazySeries(todayStr = formatDate(new Date())) {
     if (lazySeries.length === 0) return 0;
     let placed = 0;
     runLazyDay(lazySeries, todayStr, {
-        load: (d) => getDailyLoad(d),
+        load: (d) => getPlannedLoad(d),
         place: (t) => { tasks.push(t); placed++; }
     });
     lazySeries = lazySeries.filter(s => s.next < s.units.length || s.pending.length > 0);
@@ -776,7 +806,7 @@ function getLazyPreview() {
     const clone = JSON.parse(JSON.stringify(lazySeries));
     const extra = new Map();   // 預覽中已排入的負荷，讓後面的日子一起考慮
     const ctx = {
-        load: (d) => getDailyLoad(d) + (extra.get(d) || 0),
+        load: (d) => getPlannedLoad(d) + (extra.get(d) || 0),
         place: (t) => {
             extra.set(t.dueDate, (extra.get(t.dueDate) || 0) + (t.weight || 0));
             if (!result.has(t.dueDate)) result.set(t.dueDate, []);
@@ -1303,16 +1333,23 @@ function saveAndRefresh() {
         renderTaskList(selectedDateStr);
     }
     if (currentView === 'vocab' && typeof renderVocabManager === 'function') renderVocabManager();
+    if (currentView === 'stats' && typeof renderStats === 'function') renderStats();
 }
 
 // 切換主題函式
 function toggleTheme() {
+    // 自動切換深淺色時，手動按下就改回「手動」
+    if (typeof getThemeMode === 'function' && getThemeMode() !== 'manual') {
+        localStorage.setItem(DB_THEME_MODE, 'manual');
+        syncAppearanceExtraControls();
+    }
     const body = document.body;
     body.classList.toggle('light-theme');
     const isLight = body.classList.contains('light-theme');
     
     localStorage.setItem(DB_THEME, isLight ? 'light' : 'dark');
     updateThemeButtonText();
+    if (typeof applyAccentColor === 'function') applyAccentColor();
 }
 
 function updateThemeButtonText() {
@@ -1423,7 +1460,13 @@ async function exportData() {
         wrongBook: getWrongBook(), // 錯題本
         theme: localStorage.getItem(DB_THEME) || 'dark',
         palette: localStorage.getItem(DB_PALETTE) || 'morandi',
-        animations: localStorage.getItem(DB_ANIM) || 'on'
+        animations: localStorage.getItem(DB_ANIM) || 'on',
+        wordStats: getWordStats(),   // 單字答題統計
+        accentColor: localStorage.getItem(DB_ACCENT) || '',
+        themeMode: getThemeMode(),
+        themeSchedule: getThemeSchedule(),
+        loadHeat: isHeatOn() ? 'on' : 'off',
+        fontSize: getFontSize()
     }; 
 
     const json = JSON.stringify(data, null, 2);
@@ -1491,7 +1534,19 @@ function importData(event) {
                 
                 if (PALETTES.includes(data.palette)) localStorage.setItem(DB_PALETTE, data.palette);
                 if (data.animations === 'on' || data.animations === 'off') localStorage.setItem(DB_ANIM, data.animations);
+                if (data.wordStats && typeof data.wordStats === 'object' && !Array.isArray(data.wordStats)) saveWordStats(data.wordStats);
+                if (typeof data.accentColor === 'string') {
+                    if (/^#[0-9a-fA-F]{6}$/.test(data.accentColor)) localStorage.setItem(DB_ACCENT, data.accentColor);
+                    else localStorage.removeItem(DB_ACCENT);
+                }
+                if (['manual', 'system', 'schedule'].includes(data.themeMode)) localStorage.setItem(DB_THEME_MODE, data.themeMode);
+                if (data.themeSchedule && /^\d\d:\d\d$/.test(data.themeSchedule.from) && /^\d\d:\d\d$/.test(data.themeSchedule.to)) {
+                    localStorage.setItem(DB_THEME_SCHEDULE, JSON.stringify(data.themeSchedule));
+                }
+                if (data.loadHeat === 'on' || data.loadHeat === 'off') localStorage.setItem(DB_HEAT, data.loadHeat);
+                if (['small', 'medium', 'large'].includes(data.fontSize)) localStorage.setItem(DB_FONT, data.fontSize);
                 applyAppearance();
+                initAppearanceExtras_afterImport();
 
                 // 4. 儲存並重新渲染所有畫面 
                 saveAndRefresh(); 
@@ -1515,6 +1570,14 @@ function importData(event) {
     event.target.value = ''; 
 }
 
+// 匯入備份後，重新套用自動深淺色與重點色（不重複註冊計時器）
+function initAppearanceExtras_afterImport() {
+    applyFontSize();
+    setThemeMode(getThemeMode());
+    applyAccentColor();
+    syncAppearanceExtraControls();
+}
+
 const savedTheme = localStorage.getItem(DB_THEME);
 if (savedTheme === 'light') {
     document.body.classList.add('light-theme');
@@ -1526,6 +1589,7 @@ renderCapacities();
 renderRecentColors();
 renderCalendar();
 applyAppearance();
+initAppearanceExtras();   // 自動深淺色、重點色、離線 App
 bindProgressBar('vocab-progress', 'vocab-progress-fill');
 bindProgressBar('quiz-progress', 'quiz-progress-fill');
 switchView('today');
@@ -1705,7 +1769,10 @@ function toggleTaskComplete(taskId) {
   if (!task) return;
 
   task.isCompleted = !task.isCompleted;
-  if (task.isCompleted) justCompletedId = taskId;
+  if (task.isCompleted) {
+    justCompletedId = taskId;
+    if (typeof celebrateComplete === 'function') celebrateComplete(task);   // 光環 + 粒子（今天全部完成更盛大）
+  }
   // saveAndRefresh 會一併刷新日曆、今天畫面與（若開著的）日期視窗
   saveAndRefresh();
   justCompletedId = null;
@@ -1725,6 +1792,7 @@ function applyAppearance() {
     document.querySelectorAll('.palette-opt').forEach(b => b.classList.toggle('active', b.dataset.palette === palette));
     const toggle = document.getElementById('anim-toggle');
     if (toggle) toggle.checked = !animOff;
+    if (typeof syncThemeColorMeta === 'function') syncThemeColorMeta();
 }
 
 function setPalette(name) {

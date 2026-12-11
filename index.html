@@ -9,6 +9,12 @@
   <link href="https://fonts.googleapis.com/css2?family=Noto+Serif+TC:wght@400;500;600;700&display=swap" rel="stylesheet">
   <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+JP:wght@400;500;700&family=Noto+Serif+TC:wght@400;500;600;700&display=swap" rel="stylesheet">
   <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-title" content="讀書計畫">
+  <meta name="theme-color" content="#050608">
+  <link rel="manifest" href="manifest.webmanifest">
+  <link rel="apple-touch-icon" href="apple-touch-icon.png">
+  <link rel="icon" type="image/png" href="icon-192.png">
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
   <link rel="stylesheet" href="style.css">
 </head>
@@ -31,7 +37,7 @@
 
   </div>
 
-  <!-- 三個主畫面：今天 / 日曆 / 單字 -->
+  <!-- 四個主畫面：今天 / 日曆 / 單字 / 統計 -->
   <main class="views">
     <!-- 今天：原本在日曆點「今天」會看到的內容 -->
     <section class="view active" id="view-today">
@@ -40,6 +46,7 @@
           <div class="modal-header">
             <div class="modal-title" id="today-date">今天</div>
           </div>
+          <div class="today-stats" id="today-stats"></div>
           <div class="task-list" id="today-task-list"></div>
           <button class="primary-btn" onclick="openAddTaskModal('today')">新增計畫</button>
         </div>
@@ -74,6 +81,14 @@
         <div id="vocab-search-results" class="hidden"></div>
       </div>
     </section>
+
+    <!-- 統計：完成率、單字熟悉度、最常答錯 -->
+    <section class="view" id="view-stats">
+      <div class="view-scroll">
+        <div class="section-title" style="margin-top: 0;"><span>統計</span></div>
+        <div id="stats-root"></div>
+      </div>
+    </section>
   </main>
 
   <!-- 底部切換列 -->
@@ -81,6 +96,7 @@
     <button class="nav-btn active" data-view="today" onclick="switchView('today')">今天</button>
     <button class="nav-btn" data-view="calendar" onclick="switchView('calendar')">日曆</button>
     <button class="nav-btn" data-view="vocab" onclick="switchView('vocab')">單字</button>
+    <button class="nav-btn" data-view="stats" onclick="switchView('stats')">統計</button>
   </nav>
 
   <!-- Modal: 使用說明（多頁） -->
@@ -106,12 +122,16 @@
       <div class="help-page active" data-page="start">
         <div>這是一個排讀書計畫、同時背單字的工具：計畫會依每天的負荷自動排進日曆，背單字會依遺忘曲線自動安排複習。</div>
 
-        <h4>底部三個畫面</h4>
+        <h4>底部四個畫面</h4>
         <ul>
           <li><b>今天</b>：今天的計畫（含逾期未完成的），可直接打勾、輸入單字、開始背單字或新增計畫。</li>
           <li><b>日曆</b>：完整的行事曆，點日期格子可查看、新增或調整那一天。</li>
           <li><b>單字</b>：管理所有單字庫、搜尋單字、使用錯題本。</li>
+          <li><b>統計</b>：連續完成天數、每週完成率、單字熟悉度、最常答錯的單字。</li>
         </ul>
+
+        <h4>今天畫面的進度環與連續天數</h4>
+        <div>「今天」畫面上方的圓環顯示今天已完成的計畫比例，旁邊有連續完成天數與今天未完成的負荷。連續天數的算法：有計畫的日子全部完成才算一天；沒有計畫的日子不會中斷也不會計數；今天還沒做完不算中斷，做完才 +1。打勾完成時會有光環與粒子；今天的計畫全部完成時更盛大（關閉「動畫效果」就不會出現）。</div>
         <div>最上方的標題列有「說明」、淺色／深色切換、「進階工具」；重大考試的倒數橫幅在每個畫面都會保留。</div>
 
         <h4>建議的使用流程</h4>
@@ -125,7 +145,13 @@
         </ol>
 
         <h4>外觀</h4>
-        <div>「進階工具」可選三種配色（高對比、墨綠紙、靜謐藍紫；高對比的深色是近黑底配淺藍、帶霓虹光暈與格線的科技感，淺色是純白底配墨色、像藍圖線稿；關閉動畫效果會停掉脈動與掃描線），也可以關閉動畫效果。標題列的按鈕可切換淺色與深色。</div>
+        <div>「進階工具」可選四種配色（高對比、墨綠紙、靜謐藍紫、書頁；高對比的深色是近黑底配淺藍、帶霓虹光暈與格線的科技感，淺色是純白底配墨色、像藍圖線稿；關閉動畫效果會停掉脈動與掃描線。書頁是溫和的書本質感：淺色是微黃紙張配墨字，深色是昏黃燈光下的深褐底配舊紙色文字），也可以關閉動畫效果。標題列的按鈕可切換淺色與深色。</div>
+        <ul>
+          <li><b>字體大小</b>：「進階工具」→「外觀」可選小、中、大三種，整個 App 的字會一起放大（預設是小）。</li>
+          <li><b>重點色</b>：「進階工具」→「外觀」可以自己挑重點色（按鈕、選中標記、進度條等），按「重設」回到配色預設。顏色太亮、白字看不清楚時，會自動調暗一點。</li>
+          <li><b>深淺色</b>：可選「手動」（用標題列按鈕）、「跟隨系統」，或「依時間」（自己設定深色的時段，例如 18:00 到 06:00，可以跨過午夜）。在自動模式下按標題列的按鈕，會改回手動。</li>
+          <li><b>日曆負荷熱度圖</b>：可在這裡開關，說明見「計畫與日曆」。</li>
+        </ul>
       </div>
 
       <!-- 2. 計畫與日曆 -->
@@ -139,6 +165,9 @@
 
         <h4>間隔複習的規則</h4>
         <div>依「艾賓浩斯遺忘曲線」設計。每個單元有 6 個階段：第 1 階段是學習當天，之後依序在隔 1、3、7、14、30 天後各複習一次（每次與上一階段的間隔）。任務上會標示「[階段 N]」。</div>
+
+        <h4>日曆的負荷熱度圖</h4>
+        <div>日曆從今天起，每一天的格子底色代表「還沒完成的負荷 ÷ 當天的負荷上限」：顏色越深越滿，格子底部的小橫條也是同樣的比例；<b>超過上限</b>的日子會有一圈紅色警示光（例如手動排了太多、或調低了上限）。今天之後七天，會把懶惰填充預計排入的計畫一起算進去，一眼就看得出哪天會擠、哪天有空。上限為 0 的日子只要有計畫就視為超載。可以在「進階工具」→「外觀」關閉。</div>
 
         <h4>生成間隔（可以是小數或 0）</h4>
         <div>「生成間隔」是相鄰兩個單元之間隔幾天，可以填 0 或小數。系統用一個「計數器」決定每個單元從哪天開始：計數器一開始是 0；計數器 ≤ 0 就排下一個單元的第一個計畫，並讓計數器加上間隔天數；之後每過一天計數器減 1，減到 ≤ 0 再排下一個單元，直到所有單元都排完。</div>
@@ -154,7 +183,7 @@
         <div>新增「間隔複習」計畫時勾選「懶惰填充」（一般模式與背單字模式都可以用）。一般的排法會一次把整個系列排進日曆；懶惰填充則是<b>只排當天的計畫，其餘先保留</b>，等到那一天才排那一天的。</div>
         <ul>
           <li><b>每天填充</b>：每天第一次開啟 App 時，才會把當天的計畫排進日曆。同一天只會處理一次。起始日在未來的話，從起始日那天才開始。</li>
-          <li><b>看負荷力</b>：排入時會把當天已有的計畫一起算進負荷。如果當天放不下，這個計畫就先留著，等之後有空的日子再放出。</li>
+          <li><b>看負荷力</b>：排入時會把當天已有的計畫一起算進負荷，<b>不管那些計畫有沒有打勾完成</b>（所以完成與否不會影響懶惰填充的結果）。如果當天放不下，這個計畫就先留著，等之後有空的日子再放出。</li>
           <li><b>間隔不會被擠掉</b>：同一單元的下一階段，一定在實際排入日之後隔 1、3、7、14、30 天或更久；不同單元的第一個計畫之間，也一定保持「生成間隔」以上，不會全部擠在一起。</li>
           <li><b>優先順序</b>：每天先排已開始單元的複習階段（被留得越久越優先），再排新單元。</li>
           <li><b>預覽</b>：今天之後七天預計填充的計畫，會在日曆上以<b>空心圓點</b>顯示，點開那一天會看到<b>虛線框</b>的「預計填充」項目。這只是預估，還沒排入，也不能打勾或拖曳；實際結果以當天為準，如果你中途改了負荷或計畫，預覽會跟著變。</li>
@@ -264,6 +293,14 @@
           <li><b>選擇題</b>：每個單字的每個意思各考兩次（看單字選意思、看意思選單字），選項取自同單字庫的其他單字。</li>
           <li><b>拼寫</b>：可選「拼單字」（看意思輸入單字，適合英文）或「拼讀音」（看單字輸入讀音，適合日文）。</li>
           <li><b>混合</b>：選擇題加拼寫。</li>
+          <li><b>聽寫</b>：聽單字的發音，輸入單字（適合英文）或讀音（適合日文）。換題時會自動播放一次，可按「🔊 播放」再聽。聽寫一律念單字本身（不念讀音，免得洩漏答案），只認單字本身是正確答案（不接受近義詞），拼單字時仍依「拼寫難度」顯示提示；需要裝置支援語音播放。拼讀音時，沒有填讀音的單字不會出題。</li>
+        </ul>
+
+        <h4>統計</h4>
+        <ul>
+          <li><b>每週完成率</b>：最近 8 週，只算到今天為止到期的計畫（不含考試）。</li>
+          <li><b>單字熟悉度</b>：依連續答對次數分級——還沒測過、學習中（連續答對 0~1 次）、熟悉（2~3 次）、精熟（4 次以上），答錯就從頭算。單字卡的「熟／不熟」、選擇題、拼寫、聽寫都會累計。統計從 v1.4.0 開始累計，之前的作答不會補算。</li>
+          <li><b>最常答錯</b>：累計答錯次數最多的 10 個單字。</li>
         </ul>
 
         <h4>拼寫難度</h4>
@@ -318,13 +355,21 @@
 
         <h4>匯出與匯入</h4>
         <ul>
-          <li>「進階工具」→「匯出備份」。備份檔包含計畫（含懶惰填充中還沒排入的部分）、單字庫、錯題本、快捷選擇、每日負荷、常用顏色，以及主題與配色設定。</li>
+          <li>「進階工具」→「匯出備份」。備份檔包含計畫（含懶惰填充中還沒排入的部分）、單字庫、錯題本、快捷選擇、每日負荷、常用顏色，以及主題、配色、重點色、字體大小、深淺色模式與單字答題統計。</li>
           <li>iPhone 會跳出分享表單，選「儲存到檔案」，建議存到 iCloud 雲碟，換手機時才找得回來。</li>
           <li>「匯入備份」會用備份檔<b>覆蓋</b>目前的資料，匯入前請先確認。</li>
         </ul>
 
         <h4>備份提醒</h4>
         <div>開啟時如果超過 30 天沒備份（或從沒備份過），畫面上方會出現提示，可以直接「立即備份」；按「稍後再說」後 7 天內不再提醒。進階工具裡會顯示上次備份的日期。</div>
+
+        <h4>離線使用與加到主畫面（App）</h4>
+        <ul>
+          <li>用 <b>https://</b> 網址（例如放在 GitHub Pages）在 Safari 開啟後，App 會自動把自己存起來，之後沒有網路也能開。直接用檔案（file://）開啟不支援離線功能。</li>
+          <li>iPhone：Safari 的分享按鈕 → 「加入主畫面」，就會變成有圖示、沒有網址列的 App。Android 的 Chrome：選單 → 「安裝應用程式」。</li>
+          <li>有網路時，每次開啟都會先抓最新版，抓不到才用存起來的；更新程式檔後，重新整理一次就會換成新版。</li>
+          <li>離線時只有網頁字型可能退回系統字型，其他功能都正常；資料一直都只存在這台裝置。</li>
+        </ul>
 
         <h4>iPhone 的注意事項</h4>
         <ul>
@@ -340,6 +385,12 @@
 
         <h4>懶惰填充的計畫為什麼沒有排進日曆？</h4>
         <div>懶惰填充只會排「當天」的計畫，而且當天負荷不夠就會先留著。看日曆上的空心圓點與虛線框，可以知道接下來七天預計會放出哪些；更後面的日子要到時候才會算。想讓它放得下，可以調高當天的每日最大負荷。</div>
+
+        <h4>日曆格子上的顏色和紅圈是什麼？</h4>
+        <div>那是負荷熱度圖：底色越深代表當天的負荷越接近上限，紅色光圈代表超過上限。細節見「計畫與日曆」，也可以在「進階工具」→「外觀」關掉。</div>
+
+        <h4>統計頁的單字熟悉度怎麼都是「還沒測過」？</h4>
+        <div>單字統計從 v1.4.0 開始累計，之前的作答沒有紀錄。做幾次單字卡、選擇題、拼寫或聽寫之後就會出現。</div>
 
         <h4>看不到讀音和補充欄？</h4>
         <div>輸入／編輯單字的視窗在「直排檢視」時只顯示單字與意思，切換成「橫排檢視」就會看到，資料原本就保留著。</div>
@@ -390,8 +441,34 @@
           <button class="palette-opt" data-palette="morandi" onclick="setPalette('morandi')"><span class="pal-dots"><i></i><i></i><i></i></span>高對比</button>
           <button class="palette-opt" data-palette="paper" onclick="setPalette('paper')"><span class="pal-dots"><i></i><i></i><i></i></span>墨綠紙</button>
           <button class="palette-opt" data-palette="dusk" onclick="setPalette('dusk')"><span class="pal-dots"><i></i><i></i><i></i></span>靜謐藍紫</button>
+          <button class="palette-opt" data-palette="book" onclick="setPalette('book')"><span class="pal-dots"><i></i><i></i><i></i></span>書頁</button>
+        </div>
+        <div class="opt-row">
+          <span>字體大小</span>
+          <span class="seg" id="font-seg">
+            <button type="button" data-font="small" onclick="setFontSize('small')">小</button>
+            <button type="button" data-font="medium" onclick="setFontSize('medium')">中</button>
+            <button type="button" data-font="large" onclick="setFontSize('large')">大</button>
+          </span>
         </div>
         <label class="switch-row"><span>動畫效果</span><input type="checkbox" id="anim-toggle" onchange="setAnimations(this.checked)"></label>
+        <label class="switch-row"><span>日曆負荷熱度圖</span><input type="checkbox" id="heat-toggle" onchange="setHeat(this.checked)"></label>
+        <div class="opt-row">
+          <span>重點色</span>
+          <span class="opt-ctl"><input type="color" id="accent-input" oninput="setAccentColor(this.value)"><button class="action-btn" onclick="resetAccentColor()">重設</button></span>
+        </div>
+        <div class="opt-row">
+          <span>深淺色</span>
+          <select id="theme-mode-select" onchange="setThemeMode(this.value)">
+            <option value="manual">手動（標題列按鈕）</option>
+            <option value="system">跟隨系統</option>
+            <option value="schedule">依時間</option>
+          </select>
+        </div>
+        <div class="opt-row hidden" id="theme-schedule-row">
+          <span>深色時段</span>
+          <span class="opt-ctl"><input type="time" id="dark-from" onchange="setThemeSchedule()"> 到 <input type="time" id="dark-to" onchange="setThemeSchedule()"></span>
+        </div>
       </div>
 
       <div class="section-title">全域操作</div>
@@ -738,6 +815,7 @@
             <option value="choice">選擇題</option>
             <option value="spelling">拼寫</option>
             <option value="mixed">混合（選擇題＋拼寫）</option>
+            <option value="dictation">聽寫（聽發音，輸入單字／讀音）</option>
           </select>
         </div>
         <!-- 拼寫內容：只在「拼寫」與「混合」模式出現 -->
@@ -749,7 +827,7 @@
               <option value="reading">拼讀音（適合日文）</option>
             </select>
           </div>
-          <div style="font-size: 0.75rem; opacity: 0.6; margin-top: 4px;">拼單字：看意思，輸入單字。拼讀音：看單字，輸入讀音。</div>
+          <div style="font-size: 0.75rem; opacity: 0.6; margin-top: 4px;">拼單字：看意思，輸入單字。拼讀音：看單字，輸入讀音。聽寫：聽發音，輸入單字（或讀音）。</div>
           <div style="display: flex; align-items: center; gap: 8px; margin-top: 8px;">
             <label for="vocab-spell-difficulty-select" style="display: inline; margin: 0; white-space: nowrap;">拼寫難度</label>
             <select id="vocab-spell-difficulty-select" onchange="changeVocabSpellDifficulty()" style="flex: 1; padding: 6px 8px; border-radius: 6px; background: var(--bg); color: var(--text); border: 1px solid var(--border);">
@@ -839,7 +917,7 @@
       </p>
       <textarea id="vocab-paste-text" rows="8" oninput="updateVocabPastePreview()"
         placeholder="apple | 蘋果；蘋果樹&#10;banana | 香蕉&#10;食べる | 吃 | たべる | 他動詞"
-        style="width: 100%; box-sizing: border-box; padding: 10px; border-radius: 8px; border: 1px solid var(--border); background: var(--bg); color: var(--text); font-size: 16px; font-family: inherit;"></textarea>
+        style="width: 100%; box-sizing: border-box; padding: 10px; border-radius: 8px; border: 1px solid var(--border); background: var(--bg); color: var(--text); font-size: 1rem; font-family: inherit;"></textarea>
       <div id="vocab-paste-preview" style="font-size: 0.85rem; opacity: 0.75; margin: 8px 0 14px;"></div>
       <div style="display: flex; gap: 10px; justify-content: flex-end;">
         <button class="action-btn" onclick="closeModal('vocab-paste-modal')">取消</button>
@@ -866,9 +944,10 @@
     </div>
   </div>
 
-  <script src="js/config-state.js"></script>
-  <script src="js/main.js"></script>
-  <script src="js/vocab-manage.js"></script>
-  <script src="js/vocab-quiz.js"></script>
+  <script src="config-state.js"></script>
+  <script src="extras.js"></script>
+  <script src="main.js"></script>
+  <script src="vocab-manage.js"></script>
+  <script src="vocab-quiz.js"></script>
 </body>
 </html>

@@ -35,7 +35,7 @@ function getVocabWordbankForTask(task) {
 //   拼寫與混合模式另有 spellTarget：word 拼單字（例如背英文）| reading 拼讀音（例如背日文）
 // 設定存在主題（group）物件的 studyMode / spellTarget 欄位，沒設定視為單字卡 / 拼單字
 // ------------------------------------------
-const VOCAB_STUDY_MODES = ['flashcard', 'choice', 'spelling', 'mixed'];
+const VOCAB_STUDY_MODES = ['flashcard', 'choice', 'spelling', 'mixed', 'dictation'];
 
 function findGroupByUnitId(unitId) {
     if (!unitId) return null;
@@ -67,6 +67,7 @@ function describeVocabMode(group) {
     const hard = (getGroupSpellDifficulty(group) === 'hard') ? '・困難' : '';
     if (mode === 'spelling') return `拼寫（拼${target}${hard}）`;
     if (mode === 'mixed') return `混合（選擇題＋拼${target}${hard}）`;
+    if (mode === 'dictation') return `聽寫（聽發音，輸入${target}${hard}）`;
     return '單字卡';
 }
 
@@ -83,7 +84,7 @@ function syncVocabModeControls(group) {
     if (difficultySelect) difficultySelect.value = getGroupSpellDifficulty(group);
 
     const targetRow = document.getElementById('vocab-spell-target-row');
-    if (targetRow) targetRow.classList.toggle('hidden', !(mode === 'spelling' || mode === 'mixed'));
+    if (targetRow) targetRow.classList.toggle('hidden', !(mode === 'spelling' || mode === 'mixed' || mode === 'dictation'));
 
     const flipBtn = document.getElementById('vocab-autoflip-btn');
     if (flipBtn) flipBtn.textContent = (group && group.autoFlip) ? '開啟：答題後翻到背面' : '關閉';
@@ -716,6 +717,7 @@ function completeVocabTask(taskId, unlearnedWords, messages) {
 
     if (currentTask) {
         currentTask.isCompleted = true;
+        if (typeof celebrateComplete === 'function') celebrateComplete(currentTask);
 
         // 待複習任務做完就結束，不再衍生新任務
         if (currentTask.type === 'vocab_review') {
@@ -1166,6 +1168,7 @@ function saveWrongBook(book) {
 
 function recordWordResult(entry, isCorrect) {
     if (!entry || !entry.id) return;
+    bumpWordStats(entry, isCorrect);   // 統計頁用：每次作答都累計
     const book = getWrongBook();
     let e = book[entry.id];
     if (!isCorrect) {
