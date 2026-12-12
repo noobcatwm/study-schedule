@@ -1,61 +1,30 @@
-/* ===== 配色：高對比（預設；原莫蘭迪）／墨綠紙／靜謐藍紫，各有深、淺兩種 ===== */
+/* ===== 配色：高對比（預設）／柔和，各有深、淺兩種 ===== */
 :root {
     --bg:#050608; --card-bg:#0e1217; --text:#e6f3ff; --sub-text:#9db8d1;
     --primary:#2b78c8; --primary-ink:#a6d4ff; --accent:#2b78c8;
     --exam-red:#ff8f8f; --success-green:#7fe3a4; --warning-orange:#ffd27a; --border:#2b3a4a;
     --past-bg:#000000; --today-bg:#0f2237; --shadow:0 -6px 24px rgba(0,0,0,.7);
-    --btn-export:#aad1f8; --btn-export-fg:#0a0e12; --btn-import:#5fa8f2; --btn-import-fg:#0a0e12; --btn-delay:#137fec; --btn-delay-fg:#0a0e12; --btn-overdue:#0e5caa; --btn-overdue-fg:#ffffff;
 }
 body.light-theme {
     --bg:#ffffff; --card-bg:#ffffff; --text:#14181d; --sub-text:#4a5563;
     --primary:#14304f; --primary-ink:#14304f; --accent:#14304f;
     --exam-red:#b3261e; --success-green:#1b7a3a; --warning-orange:#8a5a00; --border:#b8c2cc;
     --past-bg:#eef1f4; --today-bg:#e2edf9; --shadow:0 -6px 24px rgba(20,24,29,.18);
-    --btn-export:#0d3977; --btn-export-fg:#ffffff; --btn-import:#1354ae; --btn-import-fg:#ffffff; --btn-delay:#2374e7; --btn-delay-fg:#ffffff; --btn-overdue:#6ca3ef; --btn-overdue-fg:#0a0e12;
-}
-body[data-palette="paper"] {
-    --bg:#1c211d; --card-bg:#272d28; --text:#ece8dc; --sub-text:#9a9f92;
-    --primary:#4f7a62; --primary-ink:#9cc3a8; --accent:#4f7a62;
-    --exam-red:#c9766a; --success-green:#8fbf8a; --warning-orange:#d7b061; --border:#38403a;
-    --past-bg:#181c19; --today-bg:#25342b;
-    --btn-export:#b2dcc7; --btn-export-fg:#0a0e12; --btn-import:#79c39e; --btn-import-fg:#0a0e12; --btn-delay:#49a275; --btn-delay-fg:#0a0e12; --btn-overdue:#367857; --btn-overdue-fg:#ffffff;
-}
-body.light-theme[data-palette="paper"] {
-    --bg:#f1ede0; --card-bg:#fbf8ee; --text:#2b3028; --sub-text:#6f7568;
-    --primary:#3f6b52; --primary-ink:#35604a; --accent:#3f6b52;
-    --exam-red:#b4584c; --success-green:#5f9560; --warning-orange:#b58a2e; --border:#ddd6c2;
-    --past-bg:#e8e3d2; --today-bg:#dfe9d8;
-    --btn-export:#25563d; --btn-export-fg:#ffffff; --btn-import:#347957; --btn-import-fg:#ffffff; --btn-delay:#46a475; --btn-delay-fg:#0a0e12; --btn-overdue:#77c59e; --btn-overdue-fg:#0a0e12;
-}
-body[data-palette="dusk"] {
-    --bg:#171a26; --card-bg:#212536; --text:#e6e8f2; --sub-text:#9296ad;
-    --primary:#6b72b8; --primary-ink:#a9afe6; --accent:#6b72b8;
-    --exam-red:#d9808f; --success-green:#7fc4a8; --warning-orange:#d9b27c; --border:#31364d;
-    --past-bg:#131621; --today-bg:#252a45;
-    --btn-export:#c3c0ed; --btn-export-fg:#0a0e12; --btn-import:#8f88dd; --btn-import-fg:#0a0e12; --btn-delay:#5b51cd; --btn-delay-fg:#ffffff; --btn-overdue:#3a30a6; --btn-overdue-fg:#ffffff;
-}
-body.light-theme[data-palette="dusk"] {
-    --bg:#eceef7; --card-bg:#f9faff; --text:#26293d; --sub-text:#6b6f8a;
-    --primary:#5a62a8; --primary-ink:#4a5296; --accent:#5a62a8;
-    --exam-red:#c4586b; --success-green:#4f9e84; --warning-orange:#b88a4e; --border:#d3d7ea;
-    --past-bg:#e1e4f0; --today-bg:#dfe3f6;
-    --btn-export:#2d2673; --btn-export-fg:#ffffff; --btn-import:#3e36a1; --btn-import-fg:#ffffff; --btn-delay:#6057c7; --btn-delay-fg:#ffffff; --btn-overdue:#9a94db; --btn-overdue-fg:#0a0e12;
 }
 
-/* ===== 配色：書頁（微黃紙張配墨字；深色為深褐底配舊紙色文字） ===== */
-body[data-palette="book"] {
-    --bg:#1f1a14; --card-bg:#2a231a; --text:#eadfc4; --sub-text:#aa9b7c;
-    --primary:#8f6a33; --primary-ink:#e2bb7a; --accent:#8f6a33;
-    --exam-red:#e08f7c; --success-green:#a3c585; --warning-orange:#e3bb6c; --border:#41372a;
-    --past-bg:#17130e; --today-bg:#3a2f1c;
-    --btn-export:#e3d0b5; --btn-export-fg:#0a0e12; --btn-import:#cdaa7a; --btn-import-fg:#0a0e12; --btn-delay:#b18443; --btn-delay-fg:#0a0e12; --btn-overdue:#7e5d30; --btn-overdue-fg:#ffffff;
+
+/* ===== 配色：柔和（低飽和的灰底配霧青；顏色想換就用「重點色」） ===== */
+body[data-palette="soft"] {
+    --bg:#1d2023; --card-bg:#272b2f; --text:#e9e6df; --sub-text:#9ea3a3;
+    --primary:#4f807b; --primary-ink:#a9cdc7; --accent:#4f807b;
+    --exam-red:#d08a82; --success-green:#93c09a; --warning-orange:#d6b573; --border:#3a4043;
+    --past-bg:#191c1e; --today-bg:#26363a;
 }
-body.light-theme[data-palette="book"] {
-    --bg:#f2e8cc; --card-bg:#f9f1da; --text:#2a2118; --sub-text:#6d5f4a;
-    --primary:#6b4a2b; --primary-ink:#5b3d20; --accent:#6b4a2b;
-    --exam-red:#a63d2f; --success-green:#4f7a3a; --warning-orange:#9a6a14; --border:#d9cba4;
-    --past-bg:#e8dcb9; --today-bg:#efe0b0;
-    --btn-export:#593f22; --btn-export-fg:#ffffff; --btn-import:#7e5930; --btn-import-fg:#ffffff; --btn-delay:#aa7941; --btn-delay-fg:#0a0e12; --btn-overdue:#caa172; --btn-overdue-fg:#0a0e12;
+body.light-theme[data-palette="soft"] {
+    --bg:#f3f1ec; --card-bg:#fbfaf6; --text:#2b2f31; --sub-text:#6b7173;
+    --primary:#3f6f6a; --primary-ink:#3d6a65; --accent:#3f6f6a;
+    --exam-red:#b4584c; --success-green:#4f8a5e; --warning-orange:#a47a22; --border:#dcd8cc;
+    --past-bg:#e9e6dd; --today-bg:#dbe9e6;
 }
 
 * { 
@@ -72,6 +41,7 @@ body {
     display: flex;
     flex-direction: column;
     height: 100vh;
+    height: 100dvh;   /* iOS 主畫面 App：用實際可視高度，頂端與底部不會被切到或多出一截 */
     overflow: hidden;
     user-select: none;
     -webkit-user-select: none;
@@ -777,7 +747,7 @@ body, .header-area, .calendar-head, .bottom-nav, .today-card, .modal-content, .t
 .progress-fill { height: 100%; width: 0; background: var(--primary); border-radius: 5px; transition: width .4s cubic-bezier(.3,.9,.3,1); }
 
 /* 進階工具：外觀設定 */
-.palette-picker { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
+.palette-picker { display: grid; grid-template-columns: repeat(2, 1fr); gap: 8px; }
 .palette-opt {
     display: flex; flex-direction: column; align-items: center; gap: 8px; padding: 12px 6px;
     background: var(--bg); color: var(--text); border: 1.5px solid var(--border);
@@ -790,15 +760,9 @@ body, .header-area, .calendar-head, .bottom-nav, .today-card, .modal-content, .t
 .palette-opt[data-palette="morandi"] i:nth-child(1) { background: #2b78c8; }
 .palette-opt[data-palette="morandi"] i:nth-child(2) { background: #a6d4ff; }
 .palette-opt[data-palette="morandi"] i:nth-child(3) { background: #14304f; }
-.palette-opt[data-palette="paper"] i:nth-child(1) { background: #3f6b52; }
-.palette-opt[data-palette="paper"] i:nth-child(2) { background: #b58a2e; }
-.palette-opt[data-palette="paper"] i:nth-child(3) { background: #b4584c; }
-.palette-opt[data-palette="book"] i:nth-child(1) { background: #6b4a2b; }
-.palette-opt[data-palette="book"] i:nth-child(2) { background: #e3cf9e; }
-.palette-opt[data-palette="book"] i:nth-child(3) { background: #a63d2f; }
-.palette-opt[data-palette="dusk"] i:nth-child(1) { background: #5a62a8; }
-.palette-opt[data-palette="dusk"] i:nth-child(2) { background: #d9b27c; }
-.palette-opt[data-palette="dusk"] i:nth-child(3) { background: #d9808f; }
+.palette-opt[data-palette="soft"] i:nth-child(1) { background: #4f807b; }
+.palette-opt[data-palette="soft"] i:nth-child(2) { background: #d6b573; }
+.palette-opt[data-palette="soft"] i:nth-child(3) { background: #d08a82; }
 .switch-row {
     display: flex; justify-content: space-between; align-items: center; margin: 0;
     padding: 12px 14px; background: var(--bg); border-radius: 12px; font-size: 1rem; color: var(--text);
@@ -958,12 +922,12 @@ html, body, button, input, select, textarea { touch-action: manipulation; }
 .task-item.lazy-preview, .task-item.lazy-preview:active { cursor: default; }
 .lazy-preview-note { font-size: 0.78rem; opacity: 0.7; margin: 4px 0 -2px; }
 
-/* 進階工具的四個按鈕：每個配色各自一組顏色（匯出／匯入／順延／顯示逾期） */
+/* 進階工具「全域操作」的四個按鈕：顏色由 JS 依重點色算出，從淺到深依序是 匯出 → 匯入 → 順延 → 顯示逾期 */
 .primary-btn.tool-btn { background: var(--c); color: var(--fg); box-shadow: 0 4px 14px color-mix(in srgb, var(--c) 32%, transparent); }
-.tool-export  { --c: var(--btn-export);  --fg: var(--btn-export-fg); }
-.tool-import  { --c: var(--btn-import);  --fg: var(--btn-import-fg); }
-.tool-delay   { --c: var(--btn-delay);   --fg: var(--btn-delay-fg); }
-.tool-overdue { --c: var(--btn-overdue); --fg: var(--btn-overdue-fg); }
+.tool-export  { --c: var(--btn-export,  var(--primary)); --fg: var(--btn-export-fg,  #fff); }
+.tool-import  { --c: var(--btn-import,  var(--primary)); --fg: var(--btn-import-fg,  #fff); }
+.tool-delay   { --c: var(--btn-delay,   var(--primary)); --fg: var(--btn-delay-fg,   #fff); }
+.tool-overdue { --c: var(--btn-overdue, var(--primary)); --fg: var(--btn-overdue-fg, #fff); }
 .tool-overdue.off { opacity: .6; }
 
 /* ==========================================
@@ -1037,20 +1001,6 @@ body.light-theme[data-palette="morandi"] .primary-btn:not(.tool-btn) { box-shado
 body[data-palette="morandi"] .dot:not(.hollow) { filter: drop-shadow(0 0 3px color-mix(in srgb, var(--neon) 80%, transparent)); }
 body.light-theme[data-palette="morandi"] .dot:not(.hollow) { filter: none; }
 
-/* 書頁配色：紙張質感——柔和的暈光、像紙頁的淡陰影，不加霓虹或動畫 */
-body[data-palette="book"] {
-    background-color: var(--bg);
-    background-image: radial-gradient(ellipse 90% 50% at 50% -5%, rgba(255, 244, 205, .55), transparent 70%);
-    background-attachment: fixed;
-}
-body[data-palette="book"]:not(.light-theme) {
-    background-image: radial-gradient(ellipse 90% 50% at 50% -5%, rgba(255, 190, 90, .10), transparent 70%);
-}
-body[data-palette="book"] .day-cell, body[data-palette="book"] .task-item:not(.lazy-preview) {
-    box-shadow: 0 1px 2px rgba(60, 40, 15, .12), 0 3px 8px -4px rgba(60, 40, 15, .18);
-}
-body[data-palette="book"] .modal-content { box-shadow: 0 -6px 24px rgba(60, 40, 15, .28); }
-body[data-palette="book"] .header-title { letter-spacing: .12em; }
 
 
 /* ==========================================
@@ -1168,6 +1118,10 @@ body.no-anim .bar-track i { animation: none; }
     padding: 6px 8px; border-radius: 6px; background: var(--card-bg); color: var(--text);
     border: 1px solid var(--border); font-family: inherit; font-size: .95rem;
 }
+.opt-row > span:first-child { flex: none; white-space: nowrap; }
+.opt-row select { flex: 0 1 auto; min-width: 0; max-width: 60%; text-overflow: ellipsis; }
+.opt-row .opt-ctl { min-width: 0; flex-wrap: nowrap; }
+.opt-row input[type="time"] { min-width: 0; width: 6.8em; }
 .opt-row input[type="color"] { width: 44px; height: 32px; padding: 0; border: 1px solid var(--border); border-radius: 8px; background: none; cursor: pointer; }
 
 /* ---------- 聽寫 ---------- */
@@ -1178,7 +1132,7 @@ body.no-anim .bar-track i { animation: none; }
 }
 .dictation-btn:active { transform: scale(.95); }
 
-/* 高對比 / 書頁：統計卡片的質感 */
+/* 高對比：統計卡片的質感 */
 body[data-palette="morandi"] .stat-card, body[data-palette="morandi"] .stat-tile {
     border-color: color-mix(in srgb, var(--neon) 30%, var(--border));
     box-shadow: 0 0 14px -6px var(--neon);
@@ -1186,7 +1140,6 @@ body[data-palette="morandi"] .stat-card, body[data-palette="morandi"] .stat-tile
 body.light-theme[data-palette="morandi"] .stat-card, body.light-theme[data-palette="morandi"] .stat-tile {
     box-shadow: 2px 2px 0 color-mix(in srgb, var(--neon) 24%, transparent);
 }
-body[data-palette="book"] .stat-card, body[data-palette="book"] .stat-tile { box-shadow: 0 1px 2px rgba(60, 40, 15, .12), 0 3px 8px -4px rgba(60, 40, 15, .18); }
 
 
 /* ---------- 字體大小：小（預設）/ 中 / 大。程式裡的字級都是 rem，改 html 的基準就會整體放大 ---------- */
@@ -1205,3 +1158,20 @@ html[data-font="large"]  { --fs-scale: 1.25; }
 /* 單字卡與題目卡是固定高度，字放大時高度也跟著放大 */
 .flashcard-container { height: calc(260px * var(--fs-scale, 1)); }
 .quiz-stage { height: calc(260px * var(--fs-scale, 1)); }
+
+/* 單字庫的學習模式：扁扁的分段控制器（不顯示數字；第 N 檔 = 亮左邊 N+1 格；單字卡開啟時，其他三列變暗） */
+.lv-row { display: flex; align-items: center; gap: 8px; margin-top: 6px; transition: opacity .2s; }
+.lv-row > label { display: inline; margin: 0; flex: none; min-width: 3.6em; font-size: .85rem; white-space: nowrap; }
+.lv-seg { display: flex; flex: 1; min-width: 0; gap: 4px; }
+.lv-seg button { flex: 1; height: 22px; padding: 0; border: 0; border-radius: 5px; background: var(--border); cursor: pointer; transition: background .15s; }
+.lv-seg button.active { background: var(--primary); }
+.lv-row.dim { opacity: .35; pointer-events: none; }
+
+/* 三個圓形開關放同一行 */
+.tgl-row { display: flex; gap: 8px; margin-top: 10px; }
+.tgl-item { flex: 1; min-width: 0; display: flex; align-items: center; justify-content: space-between; gap: 4px; }
+.tgl-item > span { font-size: .78rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.tgl { flex: none; position: relative; width: 38px; height: 22px; padding: 0; border: 0; border-radius: 11px; background: var(--border); cursor: pointer; transition: background .2s; }
+.tgl::after { content: ""; position: absolute; top: 2px; left: 2px; width: 18px; height: 18px; border-radius: 50%; background: #fff; box-shadow: 0 1px 3px rgba(0,0,0,.4); transition: transform .2s; }
+.tgl.on { background: var(--primary); }
+.tgl.on::after { transform: translateX(16px); }

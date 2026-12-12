@@ -1,36 +1,28 @@
 // ==========================================
-// vocab-quiz.js：單字庫的「選擇題 / 拼寫 / 混合」模式
+// vocab-quiz.js：單字庫的「選擇題 / 聽寫 / 拼寫」測驗
 //
-// 學習模式（每個單字庫一種，在「單字」畫面設定）
-//   choice    選擇題
-//   spelling  拼寫
-//   mixed     混合：拼寫題與選擇題打散在同一個序列裡（出題數量見下方「混合模式」）
+// 學習模式是四個分段控制器（每個單字庫一份，在「單字」畫面設定，見 vocab-manage.js）。
+// 單字卡沒開時，三個測驗類型各自依檔位產生題目，再全部打散成一個序列。
 //
-// 選擇題的出題規則
-//   - 每個單字的每一個意思，各出兩種題：
-//       w2m：題目卡顯示「單字」，三個選項是意思（每個選項只放一個意思，不是複選）
-//       m2w：題目卡顯示「一個意思」，三個選項是單字
-//   - 三個選項由上到下排列；干擾選項取自同一個單字庫底下的所有單字，
-//     選項不足三個時，最下方留空，正確答案的位置仍然隨機。
+// n = 該題型「可出題的單字數」（選擇題與拼單字需要有意思；拼讀音與聽寫讀音需要有讀音；
+//     聽寫拼單字不需要意思），m = 這些單字的意思總數。
+// 「部分」（1 檔）預設出一半的題數，再受「最大題數」限制；2、3 檔不受最大題數限制。
 //
-// 拼寫的出題規則（拼寫內容 spellTarget 由單字庫設定）
-//   - word（拼單字，適合英文）：題目卡顯示「一個意思」，輸入單字。
-//     一字多義的單字，每個意思各出一題。
-//   - reading（拼讀音，適合日文）：題目卡顯示「單字」，輸入讀音。每個單字一題。
-//   - 答案比對：忽略前後空白與英文大小寫、全形半形視為相同；
-//     拼讀音時平假名與片假名視為相同，讀音可用 / 、 , ; 或換行分隔多個可接受的答案。
-//   - 輸入的單字若是「另一個也有同樣意思」的單字（近義詞），同樣算對。
+//   選擇題  1 部分：n 題（一半「單字選意思 w2m」、一半「意思選單字 m2w」，每個單字最多一題）
+//           2 全部：2n 題（每個單字挑一個意思，w2m 與 m2w 各一題，單字與意思一對一）
+//           3 所有：n + m 題（每個單字一題 w2m，每個意思再一題 m2w，單字與意思一對多）
+//   聽寫    1 部分：n 的一半（無條件進位）｜2 全部：n 題｜3 與 2 相同（保留給之後的功能）
+//   拼寫    拼單字（看意思輸入單字）：
+//             1 部分：n 的一半，每個單字只挑一個意思（一對一）｜2 全部：n 題（一對一）｜3 所有：m 題（每個意思一題）
+//           拼讀音（看單字輸入讀音）：每個單字一題；1 部分是一半，2、3 都是全部
 //
-// 混合模式（假設有 n 個單字要背，題目順序隨機）
-//   - 混合 + 拼單字：n 題拼單字 + n 題選擇題（單字考意思）。
-//       一字多義時，每個意思各出一題拼單字 + 一題 w2m（n 以意思數計）。
-//   - 混合 + 拼讀音：n 題拼讀音 + n 題選擇題。
-//       每個單字一題拼讀音，另外一題選擇題在「單字考意思 (w2m)」與
-//       「意思考單字 (m2w)」之間隨機擇一，意思也是隨機抽一個。
-//
+// 選擇題：三個選項由上到下排列；干擾選項取自同一個單字庫底下的所有單字，
+//   選項不足三個時，最下方留空，正確答案的位置仍然隨機。
+// 拼寫答案比對：忽略前後空白與英文大小寫、全形半形視為相同；
+//   拼讀音時平假名與片假名視為相同，讀音可用 / 、 , ; 或換行分隔多個可接受的答案。
+//   輸入的單字若是「另一個也有同樣意思」的單字（近義詞），拼單字同樣算對（聽寫不接受）。
 // 共通規則
-//   - 沒有可出題資料的單字會被略過（選擇題與拼單字需要意思，拼讀音需要讀音）。
-//   - 題目數量、順序：完全隨機。
+//   - 題目順序完全隨機。
 //   - 答錯：該單字加入待複習單字，同一題會再插回題目序列
 //     （位置在目前題目之後第 5 題到最後一題之後，隨機）。
 //   - 作答後：對的變綠、錯的變紅（選擇題會同時把正確選項標成綠色，
@@ -82,15 +74,13 @@ function uniqueByNorm(list) {
 // 設定與題目
 // ------------------------------------------
 
-// 依單字庫的學習模式，決定這次要出哪些題型
+// 依單字庫的學習模式（四個分段控制器），決定這次要出哪些題型與題數
 function getQuizSettings(task) {
     const group = findGroupByUnitId(task.vocabBankId);
-    const mode = getGroupStudyMode(group);
     return {
-        mixed: (mode === 'mixed'),
-        dictation: (mode === 'dictation'),   // 聽寫：播放發音，輸入單字或讀音
-        choice: (mode === 'choice' || mode === 'mixed'),
-        spell: (mode === 'spelling' || mode === 'mixed'),
+        levels: getGroupLevels(group),                 // { card, choice, dictation, spelling }
+        maxQuestions: getGroupMaxQuestions(group),     // 0 = 不限制；只限制 1 檔
+        capExempt: task.type === 'vocab_review',       // 待複習單字任務不砍題數
         spellTarget: getGroupSpellTarget(group),
         spellDifficulty: getGroupSpellDifficulty(group),
         autoFlip: !!(group && group.autoFlip),         // 答題後單字卡自動翻到背面
@@ -118,84 +108,81 @@ function pickRandom(list) {
     return list[Math.floor(Math.random() * list.length)];
 }
 
-// 混合模式的題目序列：拼寫題與選擇題數量相同，完全打亂。
-//   拼單字：每個意思各出一題拼單字 + 一題 w2m。單字沒有意思就略過。
-//   拼讀音：拼讀音（需要讀音）+ w2m 或 m2w 擇一（需要意思）。
-function buildMixedQuizQueue(entries, settings) {
-    const queue = [];
-    entries.forEach(entry => {
-        if (!entry.word) return;
-        const meanings = uniqueByNorm(entry.meanings);
-
-        if (settings.spellTarget === 'reading') {
-            if (quizNorm(entry.reading) !== '') {
-                queue.push({ type: 'spell', target: 'reading', entry: entry, meaning: null });
-            }
-            if (meanings.length > 0) {
-                queue.push({
-                    type: Math.random() < 0.5 ? 'w2m' : 'm2w',
-                    entry: entry,
-                    meaning: pickRandom(meanings)
-                });
-            }
-        } else {
-            // 每個意思各出一題拼單字 + 一題 w2m
-            meanings.forEach(meaning => {
-                queue.push({ type: 'spell', target: 'word', entry: entry, meaning: meaning });
-                queue.push({ type: 'w2m', entry: entry, meaning: meaning });
-            });
-        }
-    });
-    return shuffleArray(queue);
+// 「部分」（1 檔）的題數：預設一半的題數，再受最大題數限制
+function partialCount(fullCount, settings) {
+    let n = Math.ceil(fullCount / 2);
+    if (settings.maxQuestions > 0 && !settings.capExempt) n = Math.min(n, settings.maxQuestions);
+    return n;
 }
 
-// 題目序列，完全打亂。沒有指定 settings 時只出選擇題。
-//   選擇題：每個意思各出 w2m、m2w 兩題
-//   拼單字：每個意思出一題
-//   拼讀音：每個有讀音的單字出一題
-//   混合：見 buildMixedQuizQueue
-function buildQuizQueue(entries, settings = { choice: true, spell: false, spellTarget: 'word' }) {
-    if (settings.mixed) return buildMixedQuizQueue(entries, settings);
-
-    // 聽寫：每個單字一題（拼讀音需要有讀音），不看意思
-    if (settings.dictation) {
-        const dq = [];
-        entries.forEach(entry => {
-            if (!entry.word) return;
-            if (settings.spellTarget === 'reading') {
-                if (quizNorm(entry.reading) === '') return;
-                dq.push({ type: 'spell', target: 'reading', entry: entry, meaning: null, dictation: true });
-            } else {
-                dq.push({ type: 'spell', target: 'word', entry: entry, meaning: null, dictation: true });
-            }
+// 選擇題：只出有填意思的單字
+function buildChoiceQuestions(entries, level, settings) {
+    const list = entries.filter(e => e.word && uniqueByNorm(e.meanings).length > 0);
+    const out = [];
+    if (level === 3) {
+        // 所有：每個單字一題 w2m、每個意思一題 m2w（一對多）
+        list.forEach(entry => {
+            const meanings = uniqueByNorm(entry.meanings);
+            out.push({ type: 'w2m', entry: entry, meaning: pickRandom(meanings) });
+            meanings.forEach(meaning => out.push({ type: 'm2w', entry: entry, meaning: meaning }));
         });
-        return shuffleArray(dq);
+    } else if (level === 2) {
+        // 全部：每個單字挑一個意思，w2m 與 m2w 各一題（一對一）
+        list.forEach(entry => {
+            const meaning = pickRandom(uniqueByNorm(entry.meanings));
+            out.push({ type: 'w2m', entry: entry, meaning: meaning });
+            out.push({ type: 'm2w', entry: entry, meaning: meaning });
+        });
+    } else if (level === 1) {
+        // 部分：題數 = n（受最大題數限制），一半 w2m、一半 m2w，每個單字最多一題
+        const total = Math.min(list.length, (settings.maxQuestions > 0 && !settings.capExempt) ? settings.maxQuestions : list.length);
+        shuffleArray(list).slice(0, total).forEach((entry, i) => {
+            out.push({ type: i % 2 === 0 ? 'w2m' : 'm2w', entry: entry, meaning: pickRandom(uniqueByNorm(entry.meanings)) });
+        });
+    }
+    return out;
+}
+
+// 聽寫：每個單字一題；聽寫讀音需要有讀音，聽寫單字不需要意思
+function buildDictationQuestions(entries, level, settings) {
+    const list = entries.filter(e => e.word && (settings.spellTarget !== 'reading' || quizNorm(e.reading) !== ''));
+    const count = (level === 1) ? partialCount(list.length, settings) : list.length;
+    return shuffleArray(list).slice(0, count).map(entry => ({
+        type: 'spell', target: settings.spellTarget, entry: entry, meaning: null, dictation: true
+    }));
+}
+
+// 拼寫：拼單字需要有意思；拼讀音需要有讀音
+function buildSpellingQuestions(entries, level, settings) {
+    if (settings.spellTarget === 'reading') {
+        const list = entries.filter(e => e.word && quizNorm(e.reading) !== '');
+        const count = (level === 1) ? partialCount(list.length, settings) : list.length;
+        return shuffleArray(list).slice(0, count).map(entry => ({ type: 'spell', target: 'reading', entry: entry, meaning: null }));
     }
 
-    const queue = [];
-    entries.forEach(entry => {
-        if (!entry.word) return;
-        const meanings = uniqueByNorm(entry.meanings);
+    const list = entries.filter(e => e.word && uniqueByNorm(e.meanings).length > 0);
+    if (level === 3) {
+        // 所有：每個意思各一題
+        const out = [];
+        list.forEach(entry => uniqueByNorm(entry.meanings).forEach(meaning => {
+            out.push({ type: 'spell', target: 'word', entry: entry, meaning: meaning });
+        }));
+        return out;
+    }
+    // 1 部分 / 2 全部：每個單字只挑一個意思（一對一）
+    const count = (level === 1) ? partialCount(list.length, settings) : list.length;
+    return shuffleArray(list).slice(0, count).map(entry => ({
+        type: 'spell', target: 'word', entry: entry, meaning: pickRandom(uniqueByNorm(entry.meanings))
+    }));
+}
 
-        if (settings.choice) {
-            meanings.forEach(meaning => {
-                queue.push({ type: 'w2m', entry: entry, meaning: meaning });
-                queue.push({ type: 'm2w', entry: entry, meaning: meaning });
-            });
-        }
-
-        if (settings.spell) {
-            if (settings.spellTarget === 'reading') {
-                if (quizNorm(entry.reading) !== '') {
-                    queue.push({ type: 'spell', target: 'reading', entry: entry, meaning: null });
-                }
-            } else {
-                meanings.forEach(meaning => {
-                    queue.push({ type: 'spell', target: 'word', entry: entry, meaning: meaning });
-                });
-            }
-        }
-    });
+// 題目序列：三種題型各自依檔位出題，再完全打散
+function buildQuizQueue(entries, settings) {
+    const lv = settings.levels;
+    let queue = [];
+    if (lv.choice > 0) queue = queue.concat(buildChoiceQuestions(entries, lv.choice, settings));
+    if (lv.dictation > 0) queue = queue.concat(buildDictationQuestions(entries, lv.dictation, settings));
+    if (lv.spelling > 0) queue = queue.concat(buildSpellingQuestions(entries, lv.spelling, settings));
     return shuffleArray(queue);
 }
 
@@ -323,17 +310,15 @@ function judgeSpelling(q, typed, pool) {
 // 開始 / 結束
 // ------------------------------------------
 function quizEmptyMessage(settings) {
-    if (settings.dictation) {
-        return settings.spellTarget === 'reading'
-            ? '這個單字庫目前沒有可以聽寫的單字（聽寫讀音需要填寫讀音）。\n請先補上，或到「單字」畫面更改學習模式。'
-            : '這個單字庫目前沒有可以聽寫的單字。';
-    }
-    const needReading = settings.spell && settings.spellTarget === 'reading';
-    const needMeaning = settings.choice || (settings.spell && settings.spellTarget === 'word');
-    let need = '意思';
-    if (needReading && needMeaning) need = '意思或讀音';
-    else if (needReading) need = '讀音';
-    return `這個單字庫目前沒有可以出題的單字（單字需要填寫${need}）。\n請先補上，或到「單字」畫面更改學習模式。`;
+    const lv = settings.levels;
+    const reading = settings.spellTarget === 'reading';
+    const needMeaning = lv.choice > 0 || (lv.spelling > 0 && !reading);
+    const needReading = reading && (lv.spelling > 0 || lv.dictation > 0);
+    let need = '';
+    if (needMeaning && needReading) need = '（選擇題與拼單字需要填寫意思，拼讀音與聽寫讀音需要填寫讀音）';
+    else if (needMeaning) need = '（單字需要填寫意思）';
+    else if (needReading) need = '（單字需要填寫讀音）';
+    return `這個單字庫目前沒有可以出題的單字${need}。\n請先補上，或到「單字」畫面更改學習模式。`;
 }
 
 function startQuizSession(task) {

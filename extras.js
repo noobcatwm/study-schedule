@@ -138,7 +138,7 @@ function renderTodayStats() {
     document.getElementById('ts-streak').textContent = streak > 0
         ? `🔥 連續 ${streak} 天${(!todayDone && total > 0) ? '（今天做完就再 +1）' : ''}`
         : (total > 0 ? '🔥 做完今天的計畫就開始累計連續天數' : '');
-    document.getElementById('ts-load').textContent = total > 0 ? `未完成負荷 ${left} / 今日上限 ${cap}` : '';
+    document.getElementById('ts-load').textContent = total > 0 ? `未完成負荷 ${fmtLoad(left)} / 今日上限 ${fmtLoad(cap)}` : '';
 }
 
 // ------------------------------------------
@@ -363,6 +363,35 @@ function ensureReadableAccent(hex) {
     return rgbToHex(r, g, b);
 }
 
+// 進階工具「全域操作」的四個按鈕：依目前的重點色，從淺到深排列（匯出 → 匯入 → 順延 → 顯示逾期）
+function mixHex(a, b, t) {
+    const x = hexToRgb(a), y = hexToRgb(b);
+    return rgbToHex(x[0] + (y[0] - x[0]) * t, x[1] + (y[1] - x[1]) * t, x[2] + (y[2] - x[2]) * t);
+}
+
+function readableOn(bg) {
+    const L = relLuminance(bg);
+    const withWhite = 1.05 / (L + 0.05);
+    const withInk = (L + 0.05) / (relLuminance('#0a0e12') + 0.05);
+    return withWhite >= withInk ? '#ffffff' : '#0a0e12';
+}
+
+function applyToolButtonColors() {
+    const st = document.body.style;
+    const raw = getComputedStyle(document.body).getPropertyValue('--primary').trim();
+    if (!/^#[0-9a-fA-F]{6}$/.test(raw)) return;
+    const steps = [
+        ['export',  mixHex(raw, '#ffffff', 0.62)],
+        ['import',  mixHex(raw, '#ffffff', 0.32)],
+        ['delay',   raw],
+        ['overdue', mixHex(raw, '#000000', 0.38)]
+    ];
+    steps.forEach(([name, color]) => {
+        st.setProperty('--btn-' + name, color);
+        st.setProperty('--btn-' + name + '-fg', readableOn(color));
+    });
+}
+
 function applyAccentColor() {
     const st = document.body.style;
     const hex = localStorage.getItem(DB_ACCENT);
@@ -378,6 +407,7 @@ function applyAccentColor() {
         st.setProperty('--neon', isLight ? base : `color-mix(in srgb, ${base} 55%, white)`);
     }
     syncThemeColorMeta();
+    applyToolButtonColors();
 }
 
 function setAccentColor(hex) {
@@ -396,7 +426,11 @@ function syncThemeColorMeta() {
     const meta = document.querySelector('meta[name="theme-color"]');
     if (!meta) return;
     const bg = getComputedStyle(document.body).getPropertyValue('--bg').trim();
-    if (bg) meta.setAttribute('content', bg);
+    if (bg) {
+        meta.setAttribute('content', bg);
+        // 狀態列後面、下拉回彈時露出的底色：跟著目前配色，不要露出預設的白底或別的顏色
+        document.documentElement.style.backgroundColor = bg;
+    }
 }
 
 // ------------------------------------------

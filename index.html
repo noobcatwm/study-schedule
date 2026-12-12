@@ -145,10 +145,10 @@
         </ol>
 
         <h4>外觀</h4>
-        <div>「進階工具」可選四種配色（高對比、墨綠紙、靜謐藍紫、書頁；高對比的深色是近黑底配淺藍、帶霓虹光暈與格線的科技感，淺色是純白底配墨色、像藍圖線稿；關閉動畫效果會停掉脈動與掃描線。書頁是溫和的書本質感：淺色是微黃紙張配墨字，深色是昏黃燈光下的深褐底配舊紙色文字），也可以關閉動畫效果。標題列的按鈕可切換淺色與深色。</div>
+        <div>「進階工具」可選兩種配色：<b>高對比</b>（深色是近黑底配淺藍、帶霓虹光暈與格線的科技感，淺色是純白底配墨色、像藍圖線稿；關閉動畫效果會停掉脈動與掃描線）與<b>柔和</b>（低飽和的灰底配霧青色，深色與淺色都不刺眼）。想要別的顏色，用下面的「重點色」自己挑。也可以關閉動畫效果。標題列的按鈕可切換淺色與深色。舊版選過墨綠紙、靜謐藍紫或書頁的人，更新後會自動換成「柔和」，重點色設定不受影響。</div>
         <ul>
           <li><b>字體大小</b>：「進階工具」→「外觀」可選小、中、大三種，整個 App 的字會一起放大（預設是小）。</li>
-          <li><b>重點色</b>：「進階工具」→「外觀」可以自己挑重點色（按鈕、選中標記、進度條等），按「重設」回到配色預設。顏色太亮、白字看不清楚時，會自動調暗一點。</li>
+          <li><b>重點色</b>：「進階工具」→「外觀」可以自己挑重點色（按鈕、選中標記、進度條等），按「重設」回到配色預設。顏色太亮、白字看不清楚時，會自動調暗一點。「全域操作」的四個按鈕也會跟著重點色，由上到下依序是匯出、匯入、順延、顯示逾期，顏色從淺到深。</li>
           <li><b>深淺色</b>：可選「手動」（用標題列按鈕）、「跟隨系統」，或「依時間」（自己設定深色的時段，例如 18:00 到 06:00，可以跨過午夜）。在自動模式下按標題列的按鈕，會改回手動。</li>
           <li><b>日曆負荷熱度圖</b>：可在這裡開關，說明見「計畫與日曆」。</li>
         </ul>
@@ -158,7 +158,7 @@
       <div class="help-page" data-page="plan">
         <h4>三種任務類型</h4>
         <ul>
-          <li><b>一般讀書</b>：填計畫名稱、預估負荷（Weight）與標籤顏色。</li>
+          <li><b>一般讀書</b>：填計畫名稱、預估負荷（Weight）與標籤顏色。預估負荷可以是小數（例如 0.5）或 0，每種任務類型都一樣。</li>
           <li><b>重大考試</b>：設定考試長度（天數）。考試不計入每日負荷，並會顯示在上方的倒數橫幅。</li>
           <li><b>間隔複習 (1-3-7-14-30)</b>：設定起始單元、新增單元數與生成間隔（天），系統會一次排好每個單元的所有複習階段。也可以勾選「懶惰填充」，改成每天才排當天的計畫（見下方）。</li>
         </ul>
@@ -167,7 +167,7 @@
         <div>依「艾賓浩斯遺忘曲線」設計。每個單元有 6 個階段：第 1 階段是學習當天，之後依序在隔 1、3、7、14、30 天後各複習一次（每次與上一階段的間隔）。任務上會標示「[階段 N]」。</div>
 
         <h4>日曆的負荷熱度圖</h4>
-        <div>日曆從今天起，每一天的格子底色代表「還沒完成的負荷 ÷ 當天的負荷上限」：顏色越深越滿，格子底部的小橫條也是同樣的比例；<b>超過上限</b>的日子會有一圈紅色警示光（例如手動排了太多、或調低了上限）。今天之後七天，會把懶惰填充預計排入的計畫一起算進去，一眼就看得出哪天會擠、哪天有空。上限為 0 的日子只要有計畫就視為超載。可以在「進階工具」→「外觀」關閉。</div>
+        <div>日曆從今天起，每一天的格子底色代表「還沒完成的負荷 ÷ 當天的負荷上限」：顏色越深越滿，格子底部的小橫條也是同樣的比例；<b>超過上限</b>的日子會有一圈紅色警示光（例如手動排了太多、或調低了上限）。今天之後七天，會把懶惰填充預計排入的計畫一起算進去，一眼就看得出哪天會擠、哪天有空。上限為 0 的日子只要有負荷就視為超載（負荷 0 的計畫不算）。可以在「進階工具」→「外觀」關閉。</div>
 
         <h4>生成間隔（可以是小數或 0）</h4>
         <div>「生成間隔」是相鄰兩個單元之間隔幾天，可以填 0 或小數。系統用一個「計數器」決定每個單元從哪天開始：計數器一開始是 0；計數器 ≤ 0 就排下一個單元的第一個計畫，並讓計數器加上間隔天數；之後每過一天計數器減 1，減到 ≤ 0 再排下一個單元，直到所有單元都排完。</div>
@@ -190,12 +190,22 @@
           <li>如果很多天沒開 App，不會補排過去的日子，也不會一次塞很多單元；留著的計畫從今天開始放。</li>
           <li>「全體未完成計畫順延一天」會連還沒排入的部分一起往後一天；「週期計畫管理」會顯示「懶惰填充中」，並把還沒排入的計畫算進總進度，刪除整個群組時也會一併移除。</li>
           <li>預估負荷如果比每週任何一天的負荷上限都大，懶惰填充永遠排不進去，新增時會被擋下來。</li>
-          <li><b>更改生成間隔</b>：週期計畫管理的每個系列會顯示目前的生成間隔（沒有記錄的舊計畫會標示「約」，是用現有單元的日期差推算的），並有「更改生成間隔」按鈕，一般填充與懶惰填充都可以改。只影響<b>還沒開始的單元</b>，已經開始的不動。一般填充：還沒開始的單元會從最後一個已開始的單元起算，依新間隔重新排（最早從明天）。懶惰填充：下一個單元要等的天數會跟著新舊間隔的差增減。</li>
+          <li><b>更改生成間隔</b>：週期計畫管理的每個系列會顯示目前的生成間隔（沒有記錄的舊計畫會標示「約」，是用現有單元的日期差推算的），按系列的「編輯」就能在「生成間隔」欄修改，一般填充與懶惰填充都可以改。只影響<b>還沒開始的單元</b>，已經開始的不動。一般填充：還沒開始的單元會從最後一個已開始的單元起算，依新間隔重新排（最早從明天）。懶惰填充：下一個單元要等的天數會跟著新舊間隔的差增減。</li>
           <li><b>隨時切換</b>：進階工具 > 週期計畫管理，每個系列都有「改成懶惰填充／改成一般填充」按鈕。改成懶惰填充時，今天之後、還沒完成的計畫會先從日曆拿掉，之後逐日放回來（會請你確認生成間隔，預設是從現有單元推算）；已完成與今天以前的不受影響。改成一般填充時，還沒排入的計畫會立刻全部排進日曆，依每日負荷順延。</li>
         </ul>
 
         <h4>負荷力與自動排程</h4>
-        <div>日曆上方「日」到「六」下面的數字，是你每個星期幾的「每日最大負荷量」，可以直接修改。自動排程時會看那一天剩下的負荷量，如果滿了，任務就會順延到下一天，讓每天的量都在可負擔範圍內。「懶惰填充」也是靠它判斷當天放不放得下。</div>
+        <div>日曆上方「日」到「六」下面的數字，是你每個星期幾的「每日最大負荷量」，可以直接修改，也可以填小數；改完日曆格子的熱度、七天預覽與「今天」畫面的上限都會馬上更新。自動排程時會看那一天剩下的負荷量，如果滿了，任務就會順延到下一天，讓每天的量都在可負擔範圍內。「懶惰填充」也是靠它判斷當天放不放得下。預估負荷為 0 的計畫不佔空位，一律排在原訂的日子，不會被順延。</div>
+
+        <h4>編輯計畫</h4>
+        <ul>
+          <li><b>一般讀書與考試</b>：在「今天」畫面或日期視窗，計畫旁邊的「編輯」按鈕。開啟的視窗跟「新增計畫」一樣：一般讀書可以改名稱、預估負荷與標籤顏色；考試只能改名稱（每個考試日是獨立的一筆，多天考試要每天各改一次）。任務類型與日期不能改，要換日期請在日期視窗長按拖曳。</li>
+          <li><b>週期計畫</b>：要到「進階工具」→「週期計畫管理」，按系列的「編輯」。可以改計畫名稱、預估負荷、標籤顏色與生成間隔；起始單元、單元數、懶惰填充與輔助記憶不在這裡改（懶惰填充用旁邊的切換按鈕）。</li>
+          <li>改名稱會一併改掉所有單元標題的前綴（例如「N3 單字 1」改成「N2 單字 1」），單字庫裡的單元名稱不會跟著改。</li>
+          <li>改預估負荷只套用在<b>還沒完成</b>的計畫（含懶惰填充還沒排入的部分），已排好的日期不會重排，如果某天因此超過上限，日曆的熱度圖會亮紅色光圈。改標籤顏色會套用到整個系列。</li>
+          <li>改生成間隔的規則見「懶惰填充」裡的「更改生成間隔」，只影響還沒開始的單元。</li>
+          <li>已經打勾的一般讀書計畫也可以編輯。</li>
+        </ul>
 
         <h4>快捷選擇</h4>
         <div>在「新增計畫」視窗輸入類別名稱與顏色，按「＋ 新增快捷選擇」存起來，下次直接從下拉選單套用；選中後可以刪除。</div>
@@ -222,7 +232,7 @@
         <ul>
           <li><b>全體未完成計畫順延一天</b>：今天起所有未完成、非考試的計畫往後一天（懶惰填充中還沒排入的部分也一起），適合臨時要休息的日子。</li>
           <li><b>清除指定月份</b>：刪除該月份的所有計畫，考試會保留。</li>
-          <li><b>週期計畫管理</b>：在進階工具最下方，可以直接刪除整個系列。</li>
+          <li><b>週期計畫管理</b>：在進階工具最下方，可以編輯、切換填充方式，或直接刪除整個系列。</li>
         </ul>
       </div>
 
@@ -286,14 +296,30 @@
 
       <!-- 5. 測驗與錯題本 -->
       <div class="help-page" data-page="quiz">
-        <h4>四種學習模式</h4>
-        <div>在「檢視單元」畫面上方設定，每個單字庫各選一種：</div>
+        <h4>學習模式（四個分段控制器）</h4>
+        <div>在「檢視單元」畫面上方設定，每個單字庫各一份。每個控制器是一排扁扁的格子，不顯示數字：只亮第一格是 0，亮左邊兩格是 1，亮左邊三格是 2，以此類推。底下三個圓形開關依序是「答題後翻面」（答完題浮現的單字卡直接顯示背面）、「自動播放」（答完一題自動念出來；單字卡翻到背面時念）與「優先念讀音」（有填讀音就念讀音，沒有才念單字），同樣每個單字庫各一份，套用到底下所有單元。四個控制器可以同時開：單字卡（0、1）、選擇題（0 到 3）、聽寫（0 到 3）、拼寫（0 到 3）。0 代表不出，數字越大題目越多；測驗類型同時開時，題目會完全打散混在一起。</div>
         <ul>
-          <li><b>單字卡</b>：看單字，點卡片翻面看意思、讀音與補充，再按「熟」或「不熟」。</li>
-          <li><b>選擇題</b>：每個單字的每個意思各考兩次（看單字選意思、看意思選單字），選項取自同單字庫的其他單字。</li>
-          <li><b>拼寫</b>：可選「拼單字」（看意思輸入單字，適合英文）或「拼讀音」（看單字輸入讀音，適合日文）。</li>
-          <li><b>混合</b>：選擇題加拼寫。</li>
-          <li><b>聽寫</b>：聽單字的發音，輸入單字（適合英文）或讀音（適合日文）。換題時會自動播放一次，可按「🔊 播放」再聽。聽寫一律念單字本身（不念讀音，免得洩漏答案），只認單字本身是正確答案（不接受近義詞），拼單字時仍依「拼寫難度」顯示提示；需要裝置支援語音播放。拼讀音時，沒有填讀音的單字不會出題。</li>
+          <li><b>單字卡</b>：0 關、1 開。開了之後「開始」就只出單字卡（看單字，點卡片翻面看意思、讀音與補充，再按「熟」或「不熟」），其他三個控制器會變暗；關掉之後才能調其他三個。1 = 全部單字，受「最大題數」限制。</li>
+          <li><b>選擇題</b>（只出有填意思的單字，沒填意思的不出；下面 n 是這種單字的數量，m 是它們的意思總數）：
+            <ul>
+              <li>1 部分：n 題，一半看單字選意思、一半看意思選單字，每個單字最多出一題。</li>
+              <li>2 全部：2n 題。每個單字挑一個意思，單字考意思、意思考單字各一題（單字與意思一對一）。</li>
+              <li>3 所有：n + m 題。每個單字出一題單字考意思，每個意思再出一題意思考單字（單字與意思一對多）。</li>
+            </ul>
+          </li>
+          <li><b>聽寫</b>：聽單字的發音，輸入單字（適合英文）或讀音（適合日文）。1 部分：一半的單字；2 全部：每個單字一題；3 目前和 2 完全一樣（保留給之後的功能）。換題時會自動播放一次，可按「🔊 播放」再聽。聽寫一律念單字本身（不念讀音，免得洩漏答案），只認單字本身是正確答案（不接受近義詞），拼單字時仍依「拼寫難度」顯示提示；需要裝置支援語音播放。聽寫不需要填意思；聽寫讀音時，沒有填讀音的單字不會出題。</li>
+          <li><b>拼寫</b>：可選「拼單字」（看意思輸入單字，適合英文）或「拼讀音」（看單字輸入讀音，適合日文）。「一對一」是每個單字只挑一個意思：
+            <ul>
+              <li>1 部分：一半的單字（一對一）。</li>
+              <li>2 全部：每個單字一題（一對一）。</li>
+              <li>3 所有：拼單字時，每個單字的每個意思各出一題；拼讀音每個單字本來就只有一題，所以和 2 一樣。</li>
+              <li>拼單字需要填意思，拼讀音需要填讀音，沒填的單字不出。</li>
+            </ul>
+          </li>
+          <li><b>自動開啟單字卡</b>：選擇題、聽寫、拼寫都調到 0（第一格亮）時，會自動把單字卡打開。反過來，關閉單字卡時如果三個測驗都是 0，會自動把選擇題設成 1。</li>
+          <li><b>最大題數</b>：留空（或 0）是不限制。它只限制「1 部分」的題數（和單字卡的 1），2、3 檔不受影響；選擇題、聽寫、拼寫各自計算。例如設 20，選擇題 1 檔最多 20 題，聽寫 1 檔也最多 20 題。待複習單字任務不受最大題數限制。單字卡超過最大題數時，會隨機抽這麼多張。</li>
+          <li><b>舊設定</b>：更新前選的學習模式會自動換算：選擇題 → 選擇題 3；拼寫 → 拼寫 3；混合 → 選擇題 3 ＋ 拼寫 3；聽寫 → 聽寫 2；單字卡 → 單字卡 1。</li>
+          <li>「拼寫內容」（拼單字／拼讀音）與「拼寫難度」在有聽寫或拼寫時才會出現。</li>
         </ul>
 
         <h4>統計</h4>
@@ -395,6 +421,9 @@
         <h4>看不到讀音和補充欄？</h4>
         <div>輸入／編輯單字的視窗在「直排檢視」時只顯示單字與意思，切換成「橫排檢視」就會看到，資料原本就保留著。</div>
 
+        <h4>為什麼週期計畫旁邊沒有「編輯」？</h4>
+        <div>週期計畫是一整個系列自動排好的，所以要到「進階工具」→「週期計畫管理」，按那個系列的「編輯」。「今天」畫面與日期視窗只有一般讀書與考試有編輯按鈕。</div>
+
         <h4>逾期的計畫在哪裡？</h4>
         <div>在「今天」畫面最上方的「逾期未完成」區塊，或併在今天的系列卡裡。如果完全沒看到，檢查「進階工具」的「顯示逾期」是不是關閉了。</div>
 
@@ -439,9 +468,7 @@
       <div class="task-list">
         <div class="palette-picker" id="palette-picker">
           <button class="palette-opt" data-palette="morandi" onclick="setPalette('morandi')"><span class="pal-dots"><i></i><i></i><i></i></span>高對比</button>
-          <button class="palette-opt" data-palette="paper" onclick="setPalette('paper')"><span class="pal-dots"><i></i><i></i><i></i></span>墨綠紙</button>
-          <button class="palette-opt" data-palette="dusk" onclick="setPalette('dusk')"><span class="pal-dots"><i></i><i></i><i></i></span>靜謐藍紫</button>
-          <button class="palette-opt" data-palette="book" onclick="setPalette('book')"><span class="pal-dots"><i></i><i></i><i></i></span>書頁</button>
+          <button class="palette-opt" data-palette="soft" onclick="setPalette('soft')"><span class="pal-dots"><i></i><i></i><i></i></span>柔和</button>
         </div>
         <div class="opt-row">
           <span>字體大小</span>
@@ -460,7 +487,7 @@
         <div class="opt-row">
           <span>深淺色</span>
           <select id="theme-mode-select" onchange="setThemeMode(this.value)">
-            <option value="manual">手動（標題列按鈕）</option>
+            <option value="manual">手動</option>
             <option value="system">跟隨系統</option>
             <option value="schedule">依時間</option>
           </select>
@@ -501,7 +528,7 @@
 
       <div class="section-title">週期計畫管理 (Series)</div>
       <div style="font-size: 0.8rem; color: var(--sub-text); margin-bottom: 10px;">
-        管理背後自動生成的長跨度任務，可直接刪除超出視窗的計畫，也可以隨時在「一般填充」與「懶惰填充」之間切換。
+        管理背後自動生成的長跨度任務：可以「編輯」名稱、預估負荷、標籤顏色與生成間隔，隨時在「一般填充」與「懶惰填充」之間切換，或直接刪除超出視窗的計畫。
       </div>
       <div class="task-list" id="periodic-manager-list"></div>
     </div>
@@ -511,7 +538,7 @@
   <div class="modal-overlay" id="add-modal">
     <div class="modal-content">
       <div class="modal-header">
-        <div class="modal-title">新增計畫</div>
+        <div class="modal-title" id="add-modal-title">新增計畫</div>
         <button class="close-btn" onclick="closeModal('add-modal')">X</button>
       </div>
 
@@ -565,7 +592,7 @@
 
       <!-- 週期專用欄位 -->
       <div id="periodic-fields" class="hidden">
-        <div style="display:flex; gap:10px; margin-bottom: 10px;">
+        <div id="periodic-units-row" style="display:flex; gap:10px; margin-bottom: 10px;">
           <div class="form-group" style="flex:1; margin-bottom: 0;">
             <label>起始單元 (Start)</label>
             <input type="number" id="task-start-unit" value="1" min="1">
@@ -578,15 +605,15 @@
         <div class="form-group">
           <label>生成間隔 (天)</label>
           <input type="number" id="task-interval" value="2" min="0" step="any">
-          <div style="font-size: 0.75rem; opacity: 0.6; margin-top: 4px;">相鄰單元的間隔，可以填小數（0.5 = 一天排兩個單元）或 0（同一天全部排入）。</div>
+          <div id="interval-hint" style="font-size: 0.75rem; opacity: 0.6; margin-top: 4px;">相鄰單元的間隔，可以填小數（0.5 = 一天排兩個單元）或 0（同一天全部排入）。</div>
         </div>
-        <div class="form-group" style="margin-top: 15px; padding-top: 10px; border-top: 1px dashed var(--border, #ccc);">
+        <div class="form-group" id="periodic-lazy-box" style="margin-top: 15px; padding-top: 10px; border-top: 1px dashed var(--border, #ccc);">
           <label style="display:flex; align-items:center; gap:8px; cursor:pointer;">
             <input type="checkbox" id="enable-lazy"> 懶惰填充（每天才排當天的計畫）
           </label>
           <div style="font-size: 0.75rem; opacity: 0.6; margin-top: 4px;">只排當天的計畫，其餘先保留，之後每天依負荷力逐步放出；負荷不夠就順延。接下來七天預計填充的計畫會以虛線框顯示。</div>
         </div>
-        <div class="form-group" style="margin-top: 15px; padding-top: 10px; border-top: 1px dashed var(--border, #ccc);">
+        <div class="form-group" id="periodic-vocab-box" style="margin-top: 15px; padding-top: 10px; border-top: 1px dashed var(--border, #ccc);">
           <label style="display:flex; align-items:center; gap:8px; cursor:pointer;">
             <input type="checkbox" id="enable-vocab" onchange="toggleVocabFontOption()"> 啟用輔助記憶 (背單字)
           </label>
@@ -603,7 +630,8 @@
 
       <div class="form-group" id="weight-group">
         <label>預估負荷 (Weight)</label>
-        <input type="number" id="task-weight" value="1" min="0">
+        <input type="number" id="task-weight" value="1" min="0" step="any">
+        <div style="font-size: 0.75rem; opacity: 0.6; margin-top: 4px;">可以填小數（例如 0.5）或 0；負荷 0 的計畫不佔每日負荷。</div>
       </div>
 
       <div class="form-group" id="color-group">
@@ -614,7 +642,7 @@
         </div>
       </div>
 
-      <button class="primary-btn" onclick="saveNewTask()">確認新增</button>
+      <button class="primary-btn" id="add-confirm-btn" onclick="saveNewTask()">確認新增</button>
     </div>
   </div>
 
@@ -806,52 +834,34 @@
         <button class="action-btn" onclick="closeModal('vocab-units-modal')">← 返回單字庫</button>
       </div>
       
-      <!-- 學習模式：每個單字庫（主題）一種，套用到底下所有單元 -->
-      <div style="margin-top: 12px;">
-        <div style="display: flex; align-items: center; gap: 8px;">
-          <label for="vocab-mode-select" style="display: inline; margin: 0; white-space: nowrap;">學習模式</label>
-          <select id="vocab-mode-select" onchange="changeVocabGroupMode()" style="flex: 1; padding: 6px 8px; border-radius: 6px; background: var(--bg); color: var(--text); border: 1px solid var(--border);">
-            <option value="flashcard">單字卡（自評熟/不熟）</option>
-            <option value="choice">選擇題</option>
-            <option value="spelling">拼寫</option>
-            <option value="mixed">混合（選擇題＋拼寫）</option>
-            <option value="dictation">聽寫（聽發音，輸入單字／讀音）</option>
+      <!-- 學習模式：每個單字庫（主題）一份，套用到底下所有單元。各檔位的說明在「說明」→「測驗與錯題本」 -->
+      <div style="margin-top: 8px;">
+        <div class="lv-row"><label>單字卡</label><div class="lv-seg" id="vocab-seg-card"><button type="button" data-level="0" aria-label="單字卡 0" onclick="setVocabLevel('card', 0)"></button><button type="button" data-level="1" aria-label="單字卡 1" onclick="setVocabLevel('card', 1)"></button></div></div>
+        <div class="lv-row"><label>選擇題</label><div class="lv-seg" id="vocab-seg-choice"><button type="button" data-level="0" aria-label="選擇題 0" onclick="setVocabLevel('choice', 0)"></button><button type="button" data-level="1" aria-label="選擇題 1" onclick="setVocabLevel('choice', 1)"></button><button type="button" data-level="2" aria-label="選擇題 2" onclick="setVocabLevel('choice', 2)"></button><button type="button" data-level="3" aria-label="選擇題 3" onclick="setVocabLevel('choice', 3)"></button></div></div>
+        <div class="lv-row"><label>聽寫</label><div class="lv-seg" id="vocab-seg-dictation"><button type="button" data-level="0" aria-label="聽寫 0" onclick="setVocabLevel('dictation', 0)"></button><button type="button" data-level="1" aria-label="聽寫 1" onclick="setVocabLevel('dictation', 1)"></button><button type="button" data-level="2" aria-label="聽寫 2" onclick="setVocabLevel('dictation', 2)"></button><button type="button" data-level="3" aria-label="聽寫 3" onclick="setVocabLevel('dictation', 3)"></button></div></div>
+        <div class="lv-row"><label>拼寫</label><div class="lv-seg" id="vocab-seg-spelling"><button type="button" data-level="0" aria-label="拼寫 0" onclick="setVocabLevel('spelling', 0)"></button><button type="button" data-level="1" aria-label="拼寫 1" onclick="setVocabLevel('spelling', 1)"></button><button type="button" data-level="2" aria-label="拼寫 2" onclick="setVocabLevel('spelling', 2)"></button><button type="button" data-level="3" aria-label="拼寫 3" onclick="setVocabLevel('spelling', 3)"></button></div></div>
+        <div class="lv-row">
+          <label for="vocab-max-questions">最大題數</label>
+          <input type="number" id="vocab-max-questions" min="0" step="1" inputmode="numeric" placeholder="不限" onchange="changeVocabMaxQuestions()" style="flex: 1; min-width: 0; padding: 4px 6px; border-radius: 6px; background: var(--bg); color: var(--text); border: 1px solid var(--border);">
+        </div>
+        <!-- 拼寫內容與難度：只在有聽寫或拼寫時出現 -->
+        <div id="vocab-spell-target-row" class="lv-row hidden">
+          <label for="vocab-spell-target-select">拼寫</label>
+          <select id="vocab-spell-target-select" onchange="changeVocabSpellTarget()" style="flex: 1; min-width: 0; padding: 4px 6px; border-radius: 6px; background: var(--bg); color: var(--text); border: 1px solid var(--border);">
+            <option value="word">拼單字</option>
+            <option value="reading">拼讀音</option>
+          </select>
+          <select id="vocab-spell-difficulty-select" onchange="changeVocabSpellDifficulty()" style="flex: 1; min-width: 0; padding: 4px 6px; border-radius: 6px; background: var(--bg); color: var(--text); border: 1px solid var(--border);">
+            <option value="easy">簡單</option>
+            <option value="hard">困難</option>
           </select>
         </div>
-        <!-- 拼寫內容：只在「拼寫」與「混合」模式出現 -->
-        <div id="vocab-spell-target-row" class="hidden" style="margin-top: 8px;">
-          <div style="display: flex; align-items: center; gap: 8px;">
-            <label for="vocab-spell-target-select" style="display: inline; margin: 0; white-space: nowrap;">拼寫內容</label>
-            <select id="vocab-spell-target-select" onchange="changeVocabSpellTarget()" style="flex: 1; padding: 6px 8px; border-radius: 6px; background: var(--bg); color: var(--text); border: 1px solid var(--border);">
-              <option value="word">拼單字（適合英文）</option>
-              <option value="reading">拼讀音（適合日文）</option>
-            </select>
-          </div>
-          <div style="font-size: 0.75rem; opacity: 0.6; margin-top: 4px;">拼單字：看意思，輸入單字。拼讀音：看單字，輸入讀音。聽寫：聽發音，輸入單字（或讀音）。</div>
-          <div style="display: flex; align-items: center; gap: 8px; margin-top: 8px;">
-            <label for="vocab-spell-difficulty-select" style="display: inline; margin: 0; white-space: nowrap;">拼寫難度</label>
-            <select id="vocab-spell-difficulty-select" onchange="changeVocabSpellDifficulty()" style="flex: 1; padding: 6px 8px; border-radius: 6px; background: var(--bg); color: var(--text); border: 1px solid var(--border);">
-              <option value="easy">簡單（顯示較多字母提示）</option>
-              <option value="hard">困難（只顯示首尾）</option>
-            </select>
-          </div>
-          <div style="font-size: 0.75rem; opacity: 0.6; margin-top: 4px;">難度控制拼單字題目的字母提示；拼讀音沒有字母提示，不受影響。</div>
+        <!-- 三個開關放同一行：答題後自動翻面（只影響測驗）、自動播放、優先播放讀音 -->
+        <div class="tgl-row">
+          <div class="tgl-item"><span>答題後翻面</span><button type="button" id="vocab-autoflip-btn" class="tgl" role="switch" aria-checked="false" onclick="changeVocabAutoFlip()"></button></div>
+          <div class="tgl-item"><span>自動播放</span><button type="button" id="vocab-autoplay-btn" class="tgl" role="switch" aria-checked="false" onclick="changeVocabAutoPlay()"></button></div>
+          <div class="tgl-item"><span>優先念讀音</span><button type="button" id="vocab-readingfirst-btn" class="tgl" role="switch" aria-checked="false" onclick="changeVocabReadingFirst()"></button></div>
         </div>
-        <!-- 答題後單字卡自動翻到背面（只影響選擇題 / 拼寫 / 混合模式的測驗） -->
-        <div style="display: flex; align-items: center; gap: 8px; margin-top: 8px;">
-          <label style="display: inline; margin: 0; white-space: nowrap;">答題後自動翻面</label>
-          <button id="vocab-autoflip-btn" class="action-btn" onclick="changeVocabAutoFlip()" style="flex: 1;">關閉</button>
-        </div>
-        <!-- 發音：答題後自動播放、優先播放讀音 -->
-        <div style="display: flex; align-items: center; gap: 8px; margin-top: 8px;">
-          <label style="display: inline; margin: 0; white-space: nowrap;">自動播放</label>
-          <button id="vocab-autoplay-btn" class="action-btn" onclick="changeVocabAutoPlay()" style="flex: 1;">關閉</button>
-        </div>
-        <div style="display: flex; align-items: center; gap: 8px; margin-top: 8px;">
-          <label style="display: inline; margin: 0; white-space: nowrap;">優先播放讀音</label>
-          <button id="vocab-readingfirst-btn" class="action-btn" onclick="changeVocabReadingFirst()" style="flex: 1;">關閉</button>
-        </div>
-        <div style="font-size: 0.75rem; opacity: 0.6; margin-top: 4px;">此設定套用到這個單字庫底下的所有單元。</div>
       </div>
 
       <!-- 該主題下的各個 Unit / 任務單元清單 -->

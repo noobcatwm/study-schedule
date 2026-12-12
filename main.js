@@ -109,14 +109,18 @@ function renderCapacities() {
     row.innerHTML = days.map((day, idx) => `
     <div class="capacity-col">
         <span class="capacity-label">${day}</span>
-        <input type="number" value="${capacities[idx]}" onchange="updateCapacity(${idx}, this.value)">
+        <input type="number" min="0" step="any" value="${capacities[idx]}" onchange="updateCapacity(${idx}, this.value, this)">
     </div>
     `).join('');
 }
 
-function updateCapacity(index, val) {
-    capacities[index] = parseInt(val) || 0;
+function updateCapacity(index, val, inputEl) {
+    const n = parseFloat(val);
+    capacities[index] = (Number.isFinite(n) && n >= 0) ? Math.round(n * 100) / 100 : 0;
     localStorage.setItem(DB_CAPS, JSON.stringify(capacities));
+    if (inputEl) inputEl.value = capacities[index];   // 填了負數或亂碼時，把格子改回實際生效的值
+    // 日曆的熱度圖、懶惰填充預覽、今天畫面的「今日上限」、開著的日期視窗都要馬上跟著變
+    saveAndRefresh();
 }
 
 function renderRecentColors() {
@@ -249,8 +253,8 @@ function renderCalendar() {
             const previewLoad = (lazyPreview.get(dateStr) || []).reduce((s, t) => s + (t.weight || 0), 0);
             const load = getDailyLoad(dateStr) + previewLoad;
             const cap = capacities[dateObj.getDay()];
-            const ratio = cap > 0 ? load / cap : (load > 0 ? 2 : 0);
-            if (load > 0) {
+            const ratio = cap > 0 ? load / cap : (load > LOAD_EPS ? 2 : 0);
+            if (load > LOAD_EPS) {
                 const over = ratio > 1 + 1e-9;
                 cell.classList.add('has-heat');
                 cell.style.setProperty('--heat', Math.min(ratio, 1).toFixed(2));
@@ -326,7 +330,7 @@ function applyPreset(fillTitle = true) {
     document.getElementById('preset-delete-btn').classList.toggle('hidden', !id);
     const p = quickPresets.find(x => x.id === id);
     if (!p) return;
-    document.getElementById('task-type').value = p.type || 'study';
+    if (!editingTarget) document.getElementById('task-type').value = p.type || 'study';   // 編輯時任務類型不能改
     document.getElementById('task-color').value = p.color;
     if (fillTitle) document.getElementById('task-title').value = p.name;
     toggleFormFields();
@@ -356,17 +360,163 @@ function deletePreset() {
     renderPresetSelect('');
 }
 
+// 編輯中的目標：null = 新增計畫；{ kind: 'task', id } = 編輯單一計畫；{ kind: 'series', groupId, initialInterval } = 編輯週期計畫（在進階工具裡）
+let editingTarget = null;
+let addFormFromEdit = false;   // 表單裡還留著編輯時填入的值，下次開新增要還原
+const INTERVAL_HINT_ADD = '相鄰單元的間隔，可以填小數（0.5 = 一天排兩個單元）或 0（同一天全部排入）。';
+const INTERVAL_HINT_EDIT = '只影響還沒開始的單元，已經開始的不動：一般填充會把它們依新間隔重新排（最早從明天），懶惰填充則調整下一個單元要等的天數。可以填小數或 0。';
+
+// 讀取「預估負荷」：可以是小數或 0；空白或負數當作 0
+function readWeightInput() {
+    const n = parseFloat(document.getElementById('task-weight').value);
+    return (Number.isFinite(n) && n >= 0) ? Math.round(n * 100) / 100 : 0;
+}
+
+// 新增與編輯共用同一個表單：編輯時換標題與按鈕文字、鎖住任務類型、藏起編輯用不到的欄位
+function setAddModalMode(editing) {
+    document.getElementById('add-modal-title').innerText = editing ? '編輯計畫' : '新增計畫';
+    document.getElementById('add-confirm-btn').innerText = editing ? '儲存變更' : '確認新增';
+    document.getElementById('task-type').disabled = editing;
+    const isSeries = editing && editingTarget && editingTarget.kind === 'series';
+    document.getElementById('periodic-units-row').style.display = isSeries ? 'none' : 'flex';
+    document.getElementById('periodic-lazy-box').style.display = isSeries ? 'none' : '';
+    document.getElementById('periodic-vocab-box').style.display = isSeries ? 'none' : '';
+    document.getElementById('interval-hint').innerText = isSeries ? INTERVAL_HINT_EDIT : INTERVAL_HINT_ADD;
+}
+
+// 從編輯模式回到新增時，把欄位還原成預設值，避免殘留剛剛編輯的內容
+function resetAddFormValues() {
+    document.getElementById('task-weight').value = 1;
+    document.getElementById('task-color').value = recentColors[0] || '#7d9d98';
+    document.getElementById('task-interval').value = 2;
+    document.getElementById('task-start-unit').value = 1;
+    document.getElementById('task-units').value = 5;
+    document.getElementById('exam-duration').value = 1;
+}
+
 function openAddTaskModal(origin = 'day') {
+    editingTarget = null;
     addTaskOrigin = origin;
     // 從「今天」畫面新增時，沒有經過日期視窗，日期要自己指定為今天
     if (origin === 'today') selectedDateStr = formatDate(new Date());
     closeModal('day-modal');
+    setAddModalMode(false);
+    if (addFormFromEdit) { resetAddFormValues(); addFormFromEdit = false; }
     document.getElementById('task-type').value = 'study';
     document.getElementById('task-title').value = '';
     document.getElementById('preset-name').value = '';
     renderPresetSelect('');
     toggleFormFields();
     openModal('add-modal');
+}
+
+// 編輯一般讀書或考試計畫（版面與新增相同）。週期計畫要到「進階工具」編輯。
+function openEditTask(id) {
+    const t = tasks.find(x => x.id === id);
+    if (!t) return;
+    addTaskOrigin = document.getElementById('day-modal').classList.contains('active') ? 'day' : 'today';
+    editingTarget = { kind: 'task', id: id };
+    addFormFromEdit = true;
+    closeModal('day-modal');
+    setAddModalMode(true);
+    renderPresetSelect('');
+    document.getElementById('preset-name').value = '';
+    document.getElementById('task-type').value = t.type;
+    document.getElementById('task-title').value = t.title;
+    document.getElementById('task-weight').value = fmtLoad(t.weight);
+    if (t.type !== 'exam' && /^#[0-9a-fA-F]{6}$/.test(t.color || '')) document.getElementById('task-color').value = t.color;
+    toggleFormFields();
+    openModal('add-modal');
+}
+
+// 編輯整個週期計畫系列（進階工具 > 週期計畫管理）
+function openEditSeries(groupId) {
+    const series = lazySeries.find(x => x.groupId === groupId);
+    const list = tasks.filter(t => t.type === 'periodic' && t.groupId === groupId);
+    const sample = series || list.find(t => !t.isCompleted) || list[0];
+    if (!sample) return;
+    const interval = getGroupIntervalValue(groupId);
+    addTaskOrigin = 'tools';
+    editingTarget = { kind: 'series', groupId: groupId, initialInterval: interval };
+    addFormFromEdit = true;
+    setAddModalMode(true);
+    renderPresetSelect('');
+    document.getElementById('preset-name').value = '';
+    document.getElementById('task-type').value = 'periodic';
+    document.getElementById('task-title').value = sample.groupName || '';
+    document.getElementById('task-weight').value = fmtLoad(sample.weight);
+    document.getElementById('task-interval').value = interval;
+    if (/^#[0-9a-fA-F]{6}$/.test(sample.color || '')) document.getElementById('task-color').value = sample.color;
+    toggleFormFields();
+    openModal('add-modal');
+}
+
+// 儲存編輯
+function saveEditedPlan() {
+    const title = document.getElementById('task-title').value.trim();
+    const weight = readWeightInput();
+    const color = document.getElementById('task-color').value;
+    if (!title) return alert('請輸入名稱');
+
+    if (editingTarget.kind === 'task') {
+        const t = tasks.find(x => x.id === editingTarget.id);
+        if (t) {
+            t.title = title;
+            if (t.type !== 'exam') {
+                t.weight = weight;
+                t.color = color;
+                addRecentColor(color);
+            }
+        }
+        editingTarget = null;
+        closeModal('add-modal');
+        saveAndRefresh();
+        if (addTaskOrigin === 'day') openDayModal(selectedDateStr);
+        return;
+    }
+
+    // 週期計畫系列
+    const groupId = editingTarget.groupId;
+    const series = lazySeries.find(x => x.groupId === groupId);
+    const groupTasks = tasks.filter(t => t.type === 'periodic' && t.groupId === groupId);
+    const sample = series || groupTasks[0];
+    if (!sample) { editingTarget = null; closeModal('add-modal'); return; }
+
+    const iv = parseFloat(document.getElementById('task-interval').value);
+    if (!Number.isFinite(iv) || iv < 0) return alert('生成間隔要是 0 或正數。');
+    if (series && weight > Math.max(...capacities) + LOAD_EPS) {
+        return alert('預估負荷比每週任何一天的負荷上限都大，懶惰填充永遠排不進去。請調高每日負荷上限，或降低預估負荷。');
+    }
+
+    // 名稱：系列名稱與每個單元標題的前綴一起換（單字庫裡的單元名稱不動）
+    const oldName = sample.groupName || '';
+    if (title !== oldName) {
+        const prefix = oldName + ' ';
+        const rename = (str) => (oldName && String(str).startsWith(prefix)) ? title + ' ' + String(str).slice(prefix.length) : str;
+        groupTasks.forEach(t => { t.groupName = title; t.title = rename(t.title); });
+        if (series) {
+            series.groupName = title;
+            series.units.forEach(u => { u.title = rename(u.title); });
+        }
+    }
+
+    // 顏色：全部套用；負荷：只改還沒完成的（已完成的不動）
+    groupTasks.forEach(t => {
+        t.color = color;
+        if (!t.isCompleted) t.weight = weight;
+    });
+    if (series) { series.color = color; series.weight = weight; }
+    addRecentColor(color);
+
+    // 生成間隔：有改才重排（用到上面已經更新的負荷）
+    let note = '';
+    if (Math.abs(iv - editingTarget.initialInterval) > 1e-9) note = applyGroupInterval(groupId, iv);
+
+    editingTarget = null;
+    closeModal('add-modal');
+    saveAndRefresh();
+    openToolsModal();
+    if (note) alert(note);
 }
 
 function toggleFormFields() {
@@ -389,6 +539,12 @@ function toggleFormFields() {
     pFields.classList.add('hidden'); eFields.classList.add('hidden');
     wGroup.classList.remove('hidden'); cGroup.classList.remove('hidden');
     tLabel.innerText = "讀書計畫名稱";
+    }
+
+    // 編輯考試：每個考試日是獨立的一筆，只能改名稱（沒有考試長度與負荷）
+    if (editingTarget && type === 'exam') {
+        eFields.classList.add('hidden');
+        wGroup.classList.add('hidden');
     }
 }
 
@@ -450,7 +606,7 @@ function renderTaskGroup(entry, i, draggable) {
         <div class="task-item task-group-head ${allDone ? 'completed' : ''}" style="border-left-color: ${color}" onclick="toggleTaskGroup(this.closest('.task-group'))">
             <div class="task-info">
                 <div class="task-title">${escapeHtml(name)}</div>
-                <div class="task-meta">${total} 個計畫 | 已完成 ${done}/${total} | 負荷: ${weightSum}${overdueMeta}</div>
+                <div class="task-meta">${total} 個計畫 | 已完成 ${done}/${total} | 負荷: ${fmtLoad(weightSum)}${overdueMeta}</div>
             </div>
         </div>
         <button class="task-group-toggle" style="border-left-color: ${color}" onclick="toggleTaskGroup(this.closest('.task-group'))" aria-label="展開或收合"><span>▾</span></button>
@@ -477,7 +633,7 @@ function renderSingleTaskItem(t, i, draggable) {
     <div class="task-item ${t.isCompleted ? 'completed' : ''} ${t.id === justCompletedId ? 'just-done' : ''}" style="--i:${i}; border-left-color: ${colorStyle};${noEnterAnim}" ${dragAttrs}>
         <div class="task-info">
         <div class="task-title">${escapeHtml(t.title)}</div>
-        <div class="task-meta">${badge} | 負荷: ${t.weight || 0}${overdueTag}</div>
+        <div class="task-meta">${badge} | 負荷: ${fmtLoad(t.weight)}${overdueTag}</div>
         </div>
         <div class="task-actions">
         ${renderTaskButtons(t)}
@@ -506,7 +662,7 @@ function renderLazyPreviewHtml(previewTasks, startIndex = 0) {
     <div class="task-item lazy-preview" style="--i:${startIndex + i}; border-left-color: ${t.color}">
         <div class="task-info">
         <div class="task-title">${escapeHtml(t.title)}</div>
-        <div class="task-meta">[階段 ${t.stage}] | 負荷: ${t.weight || 0} | 預計填充</div>
+        <div class="task-meta">[階段 ${t.stage}] | 負荷: ${fmtLoad(t.weight)} | 預計填充</div>
         </div>
     </div>`).join('');
     return `<div class="lazy-preview-note">預計填充（懶惰填充；還沒排入，到當天才會真正排入，負荷不夠會順延）</div>${items}`;
@@ -656,12 +812,14 @@ function getPlannedLoad(dateStr) {
 }
 
 function findAvailableDate(targetDateObj, weightToAdd, pendingTasks = []) {
+    // 負荷 0 的計畫不佔空位，直接排在目標日
+    if (!(weightToAdd > LOAD_EPS)) return formatDate(targetDateObj);
     let curr = new Date(targetDateObj);
     // 最多往後找 2 年；若負荷設定讓任何一天都放不下，就退回原本的目標日
     for (let i = 0; i < 730; i++) {
         let dateStr = formatDate(curr);
         let maxCap = capacities[curr.getDay()];
-        if (getDailyLoad(dateStr, pendingTasks) + weightToAdd <= maxCap) return dateStr;
+        if (getDailyLoad(dateStr, pendingTasks) + weightToAdd <= maxCap + LOAD_EPS) return dateStr;
         curr.setDate(curr.getDate() + 1);
     }
     return formatDate(targetDateObj);
@@ -740,7 +898,7 @@ function runLazyDay(list, day, ctx) {
     const active = list.filter(s => s.startDate <= day && s.lastDay !== day);
     if (active.length === 0) return;
     const cap = capacities[parseDateStr(day).getDay()];
-    const fits = (w) => ctx.load(day) + w <= cap;
+    const fits = (w) => !(w > LOAD_EPS) || ctx.load(day) + w <= cap + LOAD_EPS;
 
     // 1) 計數器往前走。有單元「到期但被留著」時，等有空的那天直接放，不補扣；
     //    中間隔了好幾天沒開 App 也不補扣成負數，避免一次塞一大堆單元。
@@ -821,9 +979,10 @@ function getLazyPreview() {
 function saveNewTask() {
     const type = document.getElementById('task-type').value;
     const title = document.getElementById('task-title').value.trim();
-    const weight = parseInt(document.getElementById('task-weight').value) || 0;
+    const weight = readWeightInput();
     const color = document.getElementById('task-color').value;
 
+    if (editingTarget) return saveEditedPlan();   // 編輯模式：儲存變更，不新增
     if (!title) return alert("請輸入名稱");
     if (type !== 'exam') addRecentColor(color);
 
@@ -854,7 +1013,7 @@ function saveNewTask() {
         const enableVocab = document.getElementById('enable-vocab').checked || false;
         const enableLazy = document.getElementById('enable-lazy').checked || false;
 
-        if (enableLazy && weight > Math.max(...capacities)) {
+        if (enableLazy && weight > Math.max(...capacities) + LOAD_EPS) {
             return alert('預估負荷比每週任何一天的負荷上限都大，懶惰填充永遠排不進去。請調高每日負荷上限，或降低預估負荷。');
         }
         
@@ -999,7 +1158,7 @@ function convertNormalToLazy(groupId) {
         return false;
     }
     const weight = movable[0].weight || 0;
-    if (weight > Math.max(...capacities)) {
+    if (weight > Math.max(...capacities) + LOAD_EPS) {
         alert('這個系列的預估負荷比每週任何一天的負荷上限都大，懶惰填充永遠排不進去。請先調高每日負荷上限。');
         return false;
     }
@@ -1100,33 +1259,41 @@ function getGroupIntervalText(groupId) {
     return '約 ' + gaps[Math.floor(gaps.length / 2)];
 }
 
-// 更改生成間隔（一般填充、懶惰填充都可以）。
+// 目前的生成間隔（數字）：懶惰填充與有記錄的用精確值，舊計畫沒有記錄就用各單元第一個計畫的日期差中位數推算
+function getGroupIntervalValue(groupId) {
+    const series = lazySeries.find(s => s.groupId === groupId);
+    if (series) return series.interval;
+    const list = tasks.filter(t => t.type === 'periodic' && t.groupId === groupId);
+    const rec = list.find(t => typeof t.interval === 'number');
+    if (rec) return rec.interval;
+    const dates = list.filter(t => t.stage === 1).map(t => t.dueDate).sort();
+    if (dates.length < 2) return 1;
+    const gaps = [];
+    for (let i = 1; i < dates.length; i++) gaps.push(daysBetweenStr(dates[i - 1], dates[i]));
+    gaps.sort((a, b) => a - b);
+    return gaps[Math.floor(gaps.length / 2)];
+}
+
+// 更改生成間隔（在「編輯」裡改；一般填充、懶惰填充都可以）。只改資料，存檔與重畫由呼叫端處理。
 //   懶惰填充：只影響「還沒開始的單元」，下一個單元的等待天數跟著增減。
-//   一般填充：還沒開始的單元（第一個計畫在今天之後、還沒完成）會依新間隔重新排；
-//             已開始的單元不動。
-function changeGroupInterval(groupId) {
+//   一般填充：還沒開始的單元（第一個計畫在今天之後、還沒完成）會依新間隔重新排；已開始的單元不動。
+// 回傳空字串表示有改；否則回傳要告訴使用者的說明（例如單元都已經開始了，沒有東西可以改）。
+function applyGroupInterval(groupId, iv) {
     const series = lazySeries.find(s => s.groupId === groupId);
     const todayStr = formatDate(new Date());
 
     if (series) {
         if (series.next >= series.units.length) {
-            alert('這個系列的單元都已經開始了，改生成間隔不會有影響。');
-            return;
+            return '這個系列的單元都已經開始了，生成間隔沒有更改（改了也不會有影響）。其他修改已儲存。';
         }
-        const raw = prompt(`新的生成間隔（天，可填 0 或小數）。目前是 ${series.interval}：`, String(series.interval));
-        if (raw === null) return;
-        const iv = parseFloat(raw);
-        if (!Number.isFinite(iv) || iv < 0) return alert('生成間隔要是 0 或正數。');
         // 下一個單元還要等的天數，跟著新舊間隔的差一起增減（不會小於 0）
         if (!series.delayed) series.counter = Math.max(0, series.counter + (iv - series.interval));
         series.interval = iv;
-        saveAndRefresh();
-        openToolsModal();
-        return;
+        return '';
     }
 
     const groupTasks = tasks.filter(t => t.type === 'periodic' && t.groupId === groupId);
-    if (groupTasks.length === 0) return;
+    if (groupTasks.length === 0) return '';
     const byUnit = new Map();
     groupTasks.forEach(t => {
         if (!byUnit.has(t.title)) byUnit.set(t.title, []);
@@ -1145,22 +1312,10 @@ function changeGroupInterval(groupId) {
         (isFuture ? unstarted : started).push(info);
     });
     if (unstarted.length === 0) {
-        alert('這個系列還沒開始的單元已經沒有了，改生成間隔不會有影響。');
-        return;
+        return '這個系列還沒開始的單元已經沒有了，生成間隔沒有更改（改了也不會有影響）。其他修改已儲存。';
     }
     started.sort((a, b) => a.stage1Date.localeCompare(b.stage1Date));
     unstarted.sort((a, b) => a.stage1Date.localeCompare(b.stage1Date));
-
-    // 沒有記錄原本的間隔：用現有各單元第一個計畫的日期差中位數當預設
-    const dates = started.concat(unstarted).map(u => u.stage1Date).filter(Boolean).sort();
-    const gaps = [];
-    for (let i = 1; i < dates.length; i++) gaps.push(daysBetweenStr(dates[i - 1], dates[i]));
-    gaps.sort((a, b) => a - b);
-    const guess = gaps.length > 0 ? gaps[Math.floor(gaps.length / 2)] : 1;
-    const raw = prompt(`新的生成間隔（天，可填 0 或小數）。還沒開始的 ${unstarted.length} 個單元會依新間隔重新排，已開始的不動。目前大約是 ${guess}：`, String(guess));
-    if (raw === null) return;
-    const iv = parseFloat(raw);
-    if (!Number.isFinite(iv) || iv < 0) return alert('生成間隔要是 0 或正數。');
 
     const sample = unstarted[0].list[0];
     const s = {
@@ -1194,8 +1349,7 @@ function changeGroupInterval(groupId) {
     }
     tasks = tasks.concat(newTasks);
     tasks.forEach(t => { if (t.type === 'periodic' && t.groupId === groupId) t.interval = iv; });
-    saveAndRefresh();
-    openToolsModal();
+    return '';
 }
 
 // 懶惰 -> 一般：把還沒排入的計畫立刻全部排進日曆（依每日負荷順延，規則和一般填充相同）。
@@ -1264,7 +1418,7 @@ function openToolsModal() {
             </div>
             <div style="font-size:0.8rem; color:var(--sub-text);">生成間隔：${getGroupIntervalText(gId)}${getGroupIntervalText(gId) === '未知' ? '' : ' 天'}</div>
             <div style="display:flex; gap:10px; width:100%;">
-                <button class="action-btn" style="flex:1; border:1px solid var(--border);" onclick="changeGroupInterval('${gId}')">更改生成間隔</button>
+                <button class="action-btn" style="flex:1; border:1px solid var(--border);" onclick="openEditSeries('${gId}')">編輯</button>
                 <button class="action-btn" style="flex:1; border:1px solid var(--border);" onclick="toggleGroupLazy('${gId}')">${g.lazy ? '改成一般填充' : '改成懶惰填充'}</button>
                 <button class="action-btn delete-btn" style="flex:1;" onclick="deletePeriodicGroup('${gId}')">刪除整個群組</button>
             </div>
@@ -1459,7 +1613,7 @@ async function exportData() {
         vocabBanks_V5: vocabBanks, // 直接打包整個雙層單字庫
         wrongBook: getWrongBook(), // 錯題本
         theme: localStorage.getItem(DB_THEME) || 'dark',
-        palette: localStorage.getItem(DB_PALETTE) || 'morandi',
+        palette: normalizePalette(localStorage.getItem(DB_PALETTE)),
         animations: localStorage.getItem(DB_ANIM) || 'on',
         wordStats: getWordStats(),   // 單字答題統計
         accentColor: localStorage.getItem(DB_ACCENT) || '',
@@ -1532,7 +1686,7 @@ function importData(event) {
                     if (typeof updateThemeButtonText === 'function') updateThemeButtonText(); 
                 } 
                 
-                if (PALETTES.includes(data.palette)) localStorage.setItem(DB_PALETTE, data.palette);
+                if (typeof data.palette === 'string') localStorage.setItem(DB_PALETTE, normalizePalette(data.palette));
                 if (data.animations === 'on' || data.animations === 'off') localStorage.setItem(DB_ANIM, data.animations);
                 if (data.wordStats && typeof data.wordStats === 'object' && !Array.isArray(data.wordStats)) saveWordStats(data.wordStats);
                 if (typeof data.accentColor === 'string') {
@@ -1757,9 +1911,13 @@ function renderTaskButtons(task) {
         `;
     }
 
-    // 原本的任務按鈕渲染
+    // 一般讀書與考試：可以編輯（週期計畫要到「進階工具」編輯）
+    const editBtn = (task.type === 'study' || task.type === 'exam')
+        ? `<button class="action-btn" onclick="openEditTask('${task.id}')">編輯</button>`
+        : '';
     return `
         <button class="action-btn" onclick="toggleComplete('${task.id}')">${task.isCompleted ? '已完成' : '完成'}</button>
+        ${editBtn}
         <button class="action-btn delete-btn" onclick="deleteTask('${task.id}')">刪除</button>
         `;
 }
@@ -1783,8 +1941,9 @@ function toggleTaskComplete(taskId) {
 // 外觀：配色與動畫（設定在「進階工具」）
 // ============================================
 function applyAppearance() {
-    let palette = localStorage.getItem(DB_PALETTE);
-    if (!PALETTES.includes(palette)) palette = 'morandi';
+    const stored = localStorage.getItem(DB_PALETTE);
+    const palette = normalizePalette(stored);
+    if (stored && stored !== palette) localStorage.setItem(DB_PALETTE, palette);   // 舊版的墨綠紙／靜謐藍紫／書頁 → 柔和
     const animOff = localStorage.getItem(DB_ANIM) === 'off';
 
     document.body.dataset.palette = palette;
@@ -1793,6 +1952,7 @@ function applyAppearance() {
     const toggle = document.getElementById('anim-toggle');
     if (toggle) toggle.checked = !animOff;
     if (typeof syncThemeColorMeta === 'function') syncThemeColorMeta();
+    if (typeof applyToolButtonColors === 'function') applyToolButtonColors();
 }
 
 function setPalette(name) {

@@ -1,4 +1,4 @@
-const APP_VERSION = "v1.3.1";
+const APP_VERSION = "v1.3.2";
 
 const modalContent = document.querySelector('#tools-modal .modal-content');
 if (modalContent) {
@@ -17,10 +17,22 @@ const DB_COLORS = `recentColors_${DB_VERSION}`;
 const DB_THEME = `calendarTheme_${DB_VERSION}`;
 const DB_PRESETS = `quickPresets_${DB_VERSION}`; // 新增計畫的「快捷選擇」清單
 const DB_VOCAB_LAYOUT = `vocabLayout_${DB_VERSION}`; // 單字輸入/編輯視窗的版面偏好：row(直排) | stack(橫排)
-const DB_PALETTE = `uiPalette_${DB_VERSION}`; // 配色：morandi(高對比) | paper(墨綠紙) | dusk(靜謐藍紫) | book(書頁)
+const DB_PALETTE = `uiPalette_${DB_VERSION}`; // 配色：morandi(高對比) | soft(柔和)
 const DB_ANIM = `uiAnimations_${DB_VERSION}`;   // 動畫：on | off
 const DB_LAZY = `lazySeries_${DB_VERSION}`;     // 懶惰填充中的週期計畫（還沒排進日曆的部分）
-const PALETTES = ['morandi', 'paper', 'dusk', 'book'];
+const PALETTES = ['morandi', 'soft'];   // 高對比 | 柔和
+// 舊版的 paper / dusk / book（墨綠紙、靜謐藍紫、書頁）已併入「柔和」
+function normalizePalette(p) {
+    if (PALETTES.includes(p)) return p;
+    return (p === 'paper' || p === 'dusk' || p === 'book') ? 'soft' : 'morandi';
+}
+
+// 負荷可以是小數或 0：比較時留一點誤差，顯示時去掉浮點數的尾巴（0.1 + 0.2 不會顯示成 0.30000000000000004）
+const LOAD_EPS = 1e-9;
+function fmtLoad(n) {
+    const v = Math.round((Number(n) || 0) * 100) / 100;
+    return String(v);
+}
 const REVIEW_INTERVALS = [0, 1, 4, 11, 25, 55];
 
 // 舊版 Key (用於向下相容相依性檢查)

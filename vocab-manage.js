@@ -30,20 +30,55 @@ function getVocabWordbankForTask(task) {
 }
 
 // ------------------------------------------
-// 學習模式（每個單字庫 / 主題一種）
-//   flashcard 單字卡 | choice 選擇題 | spelling 拼寫 | mixed 混合（選擇題 + 拼寫）
-//   拼寫與混合模式另有 spellTarget：word 拼單字（例如背英文）| reading 拼讀音（例如背日文）
-// 設定存在主題（group）物件的 studyMode / spellTarget 欄位，沒設定視為單字卡 / 拼單字
+// 學習模式（每個單字庫 / 主題一份）：四個分段控制器
+//   單字卡 card      0 關 | 1 開（開了之後，「開始」就只出單字卡，其他三個控制器變暗）
+//   選擇題 choice    0 不出 | 1 部分 | 2 全部（單字與意思一對一）| 3 所有（單字與意思一對多）
+//   聽寫   dictation 0 不出 | 1 部分 | 2 全部 | 3 與 2 相同（保留）
+//   拼寫   spelling  0 不出 | 1 部分 | 2 全部（一對一）| 3 所有（一個單字的每個意思都出）
+//   「部分」預設出一半的題數，並受 maxQuestions（最大題數）限制；2、3 檔不受限制。
+//   三個測驗類型都在 0 檔時，自動開啟單字卡。
+//   各檔位的出題數量見 vocab-quiz.js 與說明頁。
+//   拼寫與聽寫另有 spellTarget：word 拼單字（例如背英文）| reading 拼讀音（例如背日文）
+// 設定存在主題（group）物件的 studyLevels / maxQuestions / spellTarget 欄位。
+// 舊版的 studyMode（flashcard / choice / spelling / mixed / dictation）沒有 studyLevels 時自動換算。
 // ------------------------------------------
-const VOCAB_STUDY_MODES = ['flashcard', 'choice', 'spelling', 'mixed', 'dictation'];
+const VOCAB_LEVEL_KEYS = ['card', 'choice', 'dictation', 'spelling'];
+const VOCAB_LEVEL_MAX = { card: 1, choice: 3, dictation: 3, spelling: 3 };   // 聽寫 3 檔目前和 2 檔完全一樣（保留給之後的功能）
 
 function findGroupByUnitId(unitId) {
     if (!unitId) return null;
     return vocabBanks.find(g => (g.units || []).some(u => u.id === unitId)) || null;
 }
 
-function getGroupStudyMode(group) {
-    return (group && VOCAB_STUDY_MODES.includes(group.studyMode)) ? group.studyMode : 'flashcard';
+// 舊版單一學習模式 → 四個控制器的檔位
+function legacyStudyLevels(mode) {
+    switch (mode) {
+        case 'choice':    return { card: 0, choice: 3, dictation: 0, spelling: 0 };
+        case 'spelling':  return { card: 0, choice: 0, dictation: 0, spelling: 3 };
+        case 'mixed':     return { card: 0, choice: 3, dictation: 0, spelling: 3 };
+        case 'dictation': return { card: 0, choice: 0, dictation: 2, spelling: 0 };
+        default:          return { card: 1, choice: 0, dictation: 0, spelling: 0 };
+    }
+}
+
+// 取得主題目前的檔位（一律回傳合法值；測驗全部是 0 時視為單字卡開啟）
+function getGroupLevels(group) {
+    const raw = (group && group.studyLevels && typeof group.studyLevels === 'object')
+        ? group.studyLevels
+        : legacyStudyLevels(group && group.studyMode);
+    const lv = {};
+    VOCAB_LEVEL_KEYS.forEach(k => {
+        const n = parseInt(raw[k], 10);
+        lv[k] = Number.isFinite(n) ? Math.min(VOCAB_LEVEL_MAX[k], Math.max(0, n)) : 0;
+    });
+    if (!lv.card && lv.choice + lv.dictation + lv.spelling === 0) lv.card = 1;
+    return lv;
+}
+
+// 最大題數：0 = 不限制
+function getGroupMaxQuestions(group) {
+    const n = parseInt(group && group.maxQuestions, 10);
+    return (Number.isFinite(n) && n > 0) ? n : 0;
 }
 
 function getGroupSpellTarget(group) {
@@ -55,27 +90,41 @@ function getGroupSpellDifficulty(group) {
     return (group && group.spellDifficulty === 'hard') ? 'hard' : 'easy';
 }
 
-function getVocabModeForTask(task) {
-    return getGroupStudyMode(findGroupByUnitId(task.vocabBankId));
+// 這個任務是不是走單字卡流程（否則走 vocab-quiz.js 的測驗）
+function isFlashcardTask(task) {
+    return getGroupLevels(findGroupByUnitId(task.vocabBankId)).card === 1;
 }
 
 // 顯示在主題列表上的模式說明
 function describeVocabMode(group) {
-    const mode = getGroupStudyMode(group);
+    const lv = getGroupLevels(group);
+    if (lv.card) return '單字卡';
     const target = getGroupSpellTarget(group) === 'reading' ? '讀音' : '單字';
-    if (mode === 'choice') return '選擇題';
     const hard = (getGroupSpellDifficulty(group) === 'hard') ? '・困難' : '';
-    if (mode === 'spelling') return `拼寫（拼${target}${hard}）`;
-    if (mode === 'mixed') return `混合（選擇題＋拼${target}${hard}）`;
-    if (mode === 'dictation') return `聽寫（聽發音，輸入${target}${hard}）`;
-    return '單字卡';
+    const parts = [];
+    if (lv.choice) parts.push(`選擇題${lv.choice}`);
+    if (lv.dictation) parts.push(`聽寫${lv.dictation}`);
+    if (lv.spelling) parts.push(`拼${target}${lv.spelling}${hard}`);
+    const max = getGroupMaxQuestions(group);
+    return parts.join('・') + (max ? `（最多 ${max} 題）` : '');
 }
 
-// 依目前主題的設定，更新單元列表上方的兩個下拉選單（拼寫內容只在拼寫 / 混合模式出現）
+// 依目前主題的設定，更新單元列表上方的控制項
 function syncVocabModeControls(group) {
-    const mode = getGroupStudyMode(group);
-    const modeSelect = document.getElementById('vocab-mode-select');
-    if (modeSelect) modeSelect.value = mode;
+    const lv = getGroupLevels(group);
+
+    VOCAB_LEVEL_KEYS.forEach(key => {
+        const seg = document.getElementById('vocab-seg-' + key);
+        if (!seg) return;
+        seg.querySelectorAll('button').forEach(btn => {
+            btn.classList.toggle('active', parseInt(btn.dataset.level, 10) <= lv[key]);   // 第 N 檔亮左邊 N+1 格
+        });
+        // 單字卡開啟時，其他三個控制器變暗、不能點
+        if (key !== 'card' && seg.parentElement) seg.parentElement.classList.toggle('dim', lv.card === 1);
+    });
+
+    const maxInput = document.getElementById('vocab-max-questions');
+    if (maxInput) maxInput.value = getGroupMaxQuestions(group) || '';
 
     const targetSelect = document.getElementById('vocab-spell-target-select');
     if (targetSelect) targetSelect.value = getGroupSpellTarget(group);
@@ -83,17 +132,52 @@ function syncVocabModeControls(group) {
     const difficultySelect = document.getElementById('vocab-spell-difficulty-select');
     if (difficultySelect) difficultySelect.value = getGroupSpellDifficulty(group);
 
+    // 拼寫內容與難度：只在有拼寫或聽寫時出現
     const targetRow = document.getElementById('vocab-spell-target-row');
-    if (targetRow) targetRow.classList.toggle('hidden', !(mode === 'spelling' || mode === 'mixed' || mode === 'dictation'));
+    if (targetRow) targetRow.classList.toggle('hidden', lv.card === 1 || (lv.dictation === 0 && lv.spelling === 0));
 
-    const flipBtn = document.getElementById('vocab-autoflip-btn');
-    if (flipBtn) flipBtn.textContent = (group && group.autoFlip) ? '開啟：答題後翻到背面' : '關閉';
+    const setTgl = (id, on) => {
+        const el = document.getElementById(id);
+        if (!el) return;
+        el.classList.toggle('on', !!on);
+        el.setAttribute('aria-checked', on ? 'true' : 'false');
+    };
+    setTgl('vocab-autoflip-btn', group && group.autoFlip);
+    setTgl('vocab-autoplay-btn', group && group.autoPlay);
+    setTgl('vocab-readingfirst-btn', group && group.readingFirst);
+}
 
-    const playBtn = document.getElementById('vocab-autoplay-btn');
-    if (playBtn) playBtn.textContent = (group && group.autoPlay) ? '開啟：答題後自動播放' : '關閉';
+// 分段控制器：把某一項調到指定檔位
+function setVocabLevel(key, level) {
+    const group = vocabBanks.find(g => g.groupId === currentSelectedGroupId);
+    if (!group || !VOCAB_LEVEL_KEYS.includes(key)) return;
+    const lv = getGroupLevels(group);
+    lv[key] = Math.min(VOCAB_LEVEL_MAX[key], Math.max(0, parseInt(level, 10) || 0));
 
-    const readingBtn = document.getElementById('vocab-readingfirst-btn');
-    if (readingBtn) readingBtn.textContent = (group && group.readingFirst) ? '開啟：有讀音就念讀音' : '關閉';
+    const testSum = lv.choice + lv.dictation + lv.spelling;
+    if (key === 'card') {
+        // 關掉單字卡時，如果三個測驗都是 0，會沒有東西可出：選擇題先設成 1（部分）
+        if (lv.card === 0 && testSum === 0) lv.choice = 1;
+    } else if (lv.card === 0 && testSum === 0) {
+        lv.card = 1;   // 三個測驗都調到 0：自動開啟單字卡
+    }
+
+    group.studyLevels = lv;
+    delete group.studyMode;   // 舊欄位已由 studyLevels 取代
+    saveVocabBanks();
+    syncVocabModeControls(group);
+    renderVocabManager(); // 單字庫清單上會顯示學習模式，一併更新
+}
+
+// 最大題數（留空或 0 = 不限制）：只限制「1 檔」，2、3 檔不受影響
+function changeVocabMaxQuestions() {
+    const group = vocabBanks.find(g => g.groupId === currentSelectedGroupId);
+    if (!group) return;
+    const n = parseInt(document.getElementById('vocab-max-questions').value, 10);
+    group.maxQuestions = (Number.isFinite(n) && n > 0) ? n : 0;
+    saveVocabBanks();
+    syncVocabModeControls(group);
+    renderVocabManager();
 }
 
 function changeVocabSpellDifficulty() {
@@ -113,7 +197,7 @@ function changeVocabAutoFlip() {
     syncVocabModeControls(group);
 }
 
-// 自動播放：選擇題 / 拼寫答完一題就播放；單字卡模式在翻到背面時播放
+// 自動播放：測驗答完一題就播放；單字卡模式在翻到背面時播放
 function changeVocabAutoPlay() {
     const group = vocabBanks.find(g => g.groupId === currentSelectedGroupId);
     if (!group) return;
@@ -129,17 +213,6 @@ function changeVocabReadingFirst() {
     group.readingFirst = !group.readingFirst;
     saveVocabBanks();
     syncVocabModeControls(group);
-}
-
-// 「單字」畫面 > 單字庫 > 單元列表上方的下拉選單
-function changeVocabGroupMode() {
-    const group = vocabBanks.find(g => g.groupId === currentSelectedGroupId);
-    if (!group) return;
-    const mode = document.getElementById('vocab-mode-select').value;
-    group.studyMode = VOCAB_STUDY_MODES.includes(mode) ? mode : 'flashcard';
-    saveVocabBanks();
-    syncVocabModeControls(group);
-    renderVocabManager(); // 單字庫清單上會顯示學習模式，一併更新
 }
 
 function changeVocabSpellTarget() {
@@ -437,7 +510,7 @@ function startVocabSession(taskId) {
 }
 
 // 從「單字」畫面的單元直接開始測驗（沒有對應的計畫）：
-// 用一個暫時的「練習」任務走同一套流程（依主題的學習模式：單字卡 / 選擇題 / 拼寫 / 混合），
+// 用一個暫時的「練習」任務走同一套流程（依主題的學習模式：單字卡，或選擇題 / 聽寫 / 拼寫），
 // 結束時不會標記任何計畫完成，也不會新增待複習單字任務。
 function startVocabUnitSession(unitId) {
     const unit = doubleFind(unitId);
@@ -460,8 +533,8 @@ function launchVocabSession(task) {
         return;
     }
 
-    // 選擇題 / 拼寫 / 混合模式：交給 vocab-quiz.js
-    if (getVocabModeForTask(task) !== 'flashcard') {
+    // 單字卡沒開：選擇題 / 聽寫 / 拼寫交給 vocab-quiz.js
+    if (!isFlashcardTask(task)) {
         startQuizSession(task);
         return;
     }
@@ -474,7 +547,7 @@ function launchVocabSession(task) {
         practice: !!task.isPractice,
         autoPlay: !!(speakGroup && speakGroup.autoPlay),           // 翻到背面時自動播放
         readingFirst: !!(speakGroup && speakGroup.readingFirst),   // 優先念讀音
-        unlearnedWords: ensureUpgradedWords(wordsList),
+        unlearnedWords: limitFlashcardWords(ensureUpgradedWords(wordsList), task),
         unlearnedNext: [],
         currentIndex: 0,
         vocabFont: task.vocabFont || (bank && bank.vocabFont) || 'default'
@@ -482,6 +555,13 @@ function launchVocabSession(task) {
 
     openModal('vocab-flashcard-modal');
     showNextWord();
+}
+
+// 單字卡 1 檔 = 全部單字，但受「最大題數」限制：超過就隨機抽這麼多張（待複習單字任務不受限）
+function limitFlashcardWords(words, task) {
+    const max = getGroupMaxQuestions(findGroupByUnitId(task.vocabBankId));
+    if (!max || task.type === 'vocab_review' || words.length <= max) return words;
+    return shuffleArray(words).slice(0, max);
 }
 
 function getCustomFontClass(vocabFont) {

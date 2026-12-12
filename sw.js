@@ -1,6 +1,6 @@
 // 離線快取：程式檔「有網路先抓最新、抓不到才用存起來的」，字型則「先用存起來的、背景更新」。
 // 更新版本時把 CACHE 的版號一起改，舊的快取會在啟用時被清掉。
-const CACHE = 'study-planner-v1.4.0';
+const CACHE = 'study-planner-v1.3.2';
 const SHELL = [
   './', 'index.html', 'style.css',
   'config-state.js', 'extras.js', 'main.js', 'vocab-manage.js', 'vocab-quiz.js',
