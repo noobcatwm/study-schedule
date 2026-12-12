@@ -1,4 +1,4 @@
-const APP_VERSION = "v1.3.3";
+// APP_VERSION 定義在 version.js（要先載入）
 
 const modalContent = document.querySelector('#tools-modal .modal-content');
 if (modalContent) {

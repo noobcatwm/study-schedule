@@ -57,7 +57,8 @@ function shuffleArray(list) {
 
 // 比對用：去頭尾空白、全形半形統一、英文不分大小寫
 function quizNorm(text) {
-    return String(text ?? '').normalize('NFKC').trim().toLowerCase();
+    // 彎撇號（iOS 的智慧標點會把 ' 自動換成 ’）與反引號一律當成 '，答案與輸入才不會因為撇號的樣子不同而判錯
+    return String(text ?? '').normalize('NFKC').replace(/[\u2018\u2019\u02BC\u00B4`]/g, "'").trim().toLowerCase();
 }
 
 function uniqueByNorm(list) {

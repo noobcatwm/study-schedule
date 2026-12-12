@@ -27,10 +27,23 @@ body.light-theme[data-palette="soft"] {
     --past-bg:#e9e6dd; --today-bg:#dbe9e6;
 }
 
+/* 撇號（' ’ ‘）的字形：思源宋體／黑體（CJK 字體）把彎撇號 ’ 畫成全形，don’t 會變成 don ’ t 那樣寬鬆。
+   只針對這幾個符號改用系統內建的拉丁字體，其他文字不受影響；找不到內建字體時會自動退回原本的字體。 */
+@font-face {
+    font-family: "AppApostrophe";
+    src: local("Times New Roman"), local("TimesNewRomanPSMT"), local("Times"), local("Georgia"), local("Noto Serif"), local("Droid Serif");
+    unicode-range: U+0027, U+2018, U+2019, U+02BC, U+FF07;
+}
+@font-face {
+    font-family: "AppApostropheSans";
+    src: local("Helvetica Neue"), local("Helvetica"), local("Arial"), local("Roboto");
+    unicode-range: U+0027, U+2018, U+2019, U+02BC, U+FF07;
+}
+
 * { 
     box-sizing: border-box; 
     /* 優先套用 Google 思源宋體，備用為蘋果官方繁體宋體 */
-    font-family: "Noto Serif TC", "Songti TC", "STSong", "Songti SC", "Source Han Serif TC", serif !important;
+    font-family: "AppApostrophe", "Noto Serif TC", "Songti TC", "STSong", "Songti SC", "Source Han Serif TC", serif !important;
 }
 body {
     -webkit-font-smoothing: antialiased;
@@ -49,7 +62,7 @@ body {
 
 /* 強制輸入框、按鈕、下拉選單統一使用思源宋體 */
 input, button, select, textarea, select option {
-    font-family: "Noto Serif TC", "Songti TC", "STSong", "Songti SC", "Source Han Serif TC", serif !important;
+    font-family: "AppApostrophe", "Noto Serif TC", "Songti TC", "STSong", "Songti SC", "Source Han Serif TC", serif !important;
     -webkit-font-smoothing: antialiased;
 }
 
@@ -184,7 +197,7 @@ input[type="text"], input[type="number"], input[type="month"], select {
 .color-picker-row { display: flex; align-items: center; gap: 10px; }
 input[type="color"] {
     width: 40px; height: 40px; padding: 0; border: none; border-radius: 8px; cursor: pointer; background: none;
-    font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "PingFang TC", sans-serif !important;
+    font-family: "AppApostropheSans", -apple-system, BlinkMacSystemFont, "SF Pro Text", "PingFang TC", sans-serif !important;
     font-size: 1rem;
 }
 .recent-colors { display: flex; gap: 8px; flex: 1; overflow-x: auto; }
@@ -199,7 +212,7 @@ input[type="color"] {
 .section-title { font-size: 1.1rem; font-weight: bold; color: var(--primary); margin: 25px 0 10px; border-bottom: 1px solid var(--border); padding-bottom: 5px; }
 
 .font-jp {
-    font-family: "Noto Sans JP", "Hiragino Sans", "Hiragino Kaku Gothic ProN", "Meiryo", sans-serif !important;
+    font-family: "AppApostropheSans", "Noto Sans JP", "Hiragino Sans", "Hiragino Kaku Gothic ProN", "Meiryo", sans-serif !important;
 }
 
 /* 刷單字全螢幕 UI */
