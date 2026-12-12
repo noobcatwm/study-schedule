@@ -1,4 +1,4 @@
-const APP_VERSION = "v1.3.2";
+const APP_VERSION = "v1.3.3";
 
 const modalContent = document.querySelector('#tools-modal .modal-content');
 if (modalContent) {
@@ -307,4 +307,38 @@ function syncReviewTasksWithBank(bankId, prevWords, newWords) {
 // 獨立儲存單字庫 (當在管理介面單獨修改單字內容時呼叫)
 function saveVocabBanks() {
   localStorage.setItem(DB_VOCAB_BANKS, JSON.stringify(vocabBanks));
+}
+
+// ==========================================
+// 圖示按鈕：用線條圖示取代擠在一起的文字按鈕（說明頁有圖示對照表）
+// ==========================================
+const ICON_PATHS = {
+    check:      '<path d="M20 6 9 17l-5-5"/>',
+    checkCircle:'<circle cx="12" cy="12" r="10"/><path d="m9 12 2 2 4-4"/>',
+    pencil:     '<path d="M17 3a2.85 2.83 0 1 1 4 4L7.5 20.5 2 22l1.5-5.5Z"/><path d="m15 5 4 4"/>',
+    squarePen:  '<path d="M12 3H5a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7"/><path d="M18.4 2.6a2.1 2.1 0 0 1 3 3L12 15l-4 1 1-4Z"/>',
+    trash:      '<path d="M3 6h18"/><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6"/><path d="M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/>',
+    eye:        '<path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7-10-7-10-7Z"/><circle cx="12" cy="12" r="3"/>',
+    play:       '<polygon points="6 3 20 12 6 21 6 3"/>',
+    calendarPlus:'<path d="M8 2v4"/><path d="M16 2v4"/><rect width="18" height="18" x="3" y="4" rx="2"/><path d="M3 10h18"/><path d="M12 13v5"/><path d="M9.5 15.5h5"/>',
+    calendarCheck:'<path d="M8 2v4"/><path d="M16 2v4"/><rect width="18" height="18" x="3" y="4" rx="2"/><path d="M3 10h18"/><path d="m9 16 2 2 4-4"/>',
+    list:       '<path d="M8 6h13"/><path d="M8 12h13"/><path d="M8 18h13"/><path d="M3 6h.01"/><path d="M3 12h.01"/><path d="M3 18h.01"/>',
+    hourglass:  '<path d="M5 22h14"/><path d="M5 2h14"/><path d="M17 22v-4.2a2 2 0 0 0-.6-1.4L12 12l-4.4 4.4A2 2 0 0 0 7 17.8V22"/><path d="M7 2v4.2a2 2 0 0 0 .6 1.4L12 12l4.4-4.4A2 2 0 0 0 17 6.2V2"/>',
+    x:          '<path d="M18 6 6 18"/><path d="m6 6 12 12"/>'
+};
+
+function iconSvg(name) {
+    return `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${ICON_PATHS[name] || ''}</svg>`;
+}
+
+// 圖示按鈕：label 是無障礙名稱與滑鼠停留時的提示。opts: { cls: 額外 class, style: 額外 style }
+function iconBtn(name, label, onclick, opts = {}) {
+    const cls = ['action-btn', 'ic', opts.cls || ''].filter(Boolean).join(' ');
+    const style = opts.style ? ` style="${opts.style}"` : '';
+    return `<button type="button" class="${cls}" title="${escapeHtml(label)}" aria-label="${escapeHtml(label)}"${style} onclick="${onclick}">${iconSvg(name)}</button>`;
+}
+
+// 說明頁等靜態文字裡的 <span class="ico" data-icon="check"></span> 換成圖示
+function renderStaticIcons() {
+    document.querySelectorAll('[data-icon]').forEach(el => { el.innerHTML = iconSvg(el.dataset.icon); });
 }

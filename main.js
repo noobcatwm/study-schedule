@@ -377,11 +377,19 @@ function setAddModalMode(editing) {
     document.getElementById('add-modal-title').innerText = editing ? '編輯計畫' : '新增計畫';
     document.getElementById('add-confirm-btn').innerText = editing ? '儲存變更' : '確認新增';
     document.getElementById('task-type').disabled = editing;
-    const isSeries = editing && editingTarget && editingTarget.kind === 'series';
-    document.getElementById('periodic-units-row').style.display = isSeries ? 'none' : 'flex';
-    document.getElementById('periodic-lazy-box').style.display = isSeries ? 'none' : '';
-    document.getElementById('periodic-vocab-box').style.display = isSeries ? 'none' : '';
+    const kind = (editing && editingTarget) ? editingTarget.kind : '';
+    const isSeries = kind === 'series';
+    const isUnitPlan = kind === 'unitplan';   // 從單字庫的單元建立單獨計畫：只有名稱、負荷、顏色
+    const hideExtra = isSeries || isUnitPlan;
+    document.getElementById('periodic-units-row').style.display = hideExtra ? 'none' : 'flex';
+    document.getElementById('periodic-lazy-box').style.display = hideExtra ? 'none' : '';
+    document.getElementById('periodic-vocab-box').style.display = hideExtra ? 'none' : '';
+    document.getElementById('periodic-interval-box').style.display = isUnitPlan ? 'none' : '';
     document.getElementById('interval-hint').innerText = isSeries ? INTERVAL_HINT_EDIT : INTERVAL_HINT_ADD;
+    if (isUnitPlan) {
+        document.getElementById('add-modal-title').innerText = '建立單元計畫';
+        document.getElementById('add-confirm-btn').innerText = '建立計畫';
+    }
 }
 
 // 從編輯模式回到新增時，把欄位還原成預設值，避免殘留剛剛編輯的內容
@@ -408,6 +416,71 @@ function openAddTaskModal(origin = 'day') {
     renderPresetSelect('');
     toggleFormFields();
     openModal('add-modal');
+}
+
+// 從單字庫的單元建立「只有這一個單元」的複習計畫（1、3、7、14、30 天）。版面與新增計畫相同。
+// 要不要用懶惰填充，看這個單字庫的「單元計畫懶惰填充」開關。
+function openUnitPlanModal(unitId) {
+    const unit = doubleFind(unitId);
+    if (!unit) return;
+    const hasPlan = tasks.some(t => t.type === 'periodic' && t.vocabBankId === unitId)
+        || lazySeries.some(s => (s.units || []).some(u => u.vocabBankId === unitId));
+    if (hasPlan && !confirm(`單元「${unit.name}」已經有複習計畫了，還要再建立一個嗎？`)) return;
+
+    addTaskOrigin = 'vocab';
+    editingTarget = { kind: 'unitplan', unitId: unitId };
+    addFormFromEdit = true;
+    selectedDateStr = formatDate(new Date());
+    closeModal('vocab-units-modal');   // 單字庫的單元視窗在畫面上層，先收起來，建立完再打開
+    setAddModalMode(true);
+    renderPresetSelect('');
+    document.getElementById('preset-name').value = '';
+    document.getElementById('task-type').value = 'periodic';
+    document.getElementById('task-title').value = unit.name || unit.title || '';
+    document.getElementById('task-weight').value = 1;
+    document.getElementById('task-color').value = recentColors[0] || '#7d9d98';
+    toggleFormFields();
+    openModal('add-modal');
+}
+
+// 儲存：為單一單元建立計畫
+function saveUnitPlan(title, weight, color) {
+    const unitId = editingTarget.unitId;
+    const unit = doubleFind(unitId);
+    if (!unit) { editingTarget = null; closeModal('add-modal'); return; }
+    const group = findGroupByUnitId(unitId);
+    const lazy = !!(group && group.unitPlanLazy);
+    if (lazy && weight > Math.max(...capacities) + LOAD_EPS) {
+        return alert('預估負荷比每週任何一天的負荷上限都大，懶惰填充永遠排不進去。請調高每日負荷上限，或降低預估負荷。');
+    }
+    addRecentColor(color);
+
+    const todayStr = formatDate(new Date());
+    const s = {
+        groupId: 'P_' + Date.now().toString(), groupName: title, color: color, weight: weight,
+        enableVocab: true, interval: 0, startDate: todayStr,
+        units: [{ title: title, vocabBankId: unitId }], next: 0, counter: 0, delayed: false, lastDay: null, pending: []
+    };
+
+    let message;
+    if (lazy) {
+        lazySeries.push(s);
+        const placedNow = processLazySeries();
+        message = placedNow > 0
+            ? `已建立「${title}」的懶惰填充複習計畫，第一次學習已排入今天，之後每次複習會依負荷逐步放出。`
+            : `已建立「${title}」的懶惰填充複習計畫，今天的負荷不夠，先保留，有空的日子才會排入。`;
+    } else {
+        const newTasks = [];
+        placeUnitChain(s, newTasks, 0, 1, parseDateStr(todayStr));
+        tasks = tasks.concat(newTasks);
+        message = `已為「${title}」排入 ${REVIEW_INTERVALS.length} 次複習（第一次在 ${newTasks[0].dueDate}，之後隔 1、3、7、14、30 天）。`;
+    }
+
+    editingTarget = null;
+    closeModal('add-modal');
+    saveAndRefresh();
+    alert(message);
+    if (typeof openVocabUnitsModal === 'function' && currentSelectedGroupId) openVocabUnitsModal(currentSelectedGroupId);
 }
 
 // 編輯一般讀書或考試計畫（版面與新增相同）。週期計畫要到「進階工具」編輯。
@@ -458,6 +531,8 @@ function saveEditedPlan() {
     const color = document.getElementById('task-color').value;
     if (!title) return alert('請輸入名稱');
 
+    if (editingTarget.kind === 'unitplan') return saveUnitPlan(title, weight, color);
+
     if (editingTarget.kind === 'task') {
         const t = tasks.find(x => x.id === editingTarget.id);
         if (t) {
@@ -492,7 +567,8 @@ function saveEditedPlan() {
     const oldName = sample.groupName || '';
     if (title !== oldName) {
         const prefix = oldName + ' ';
-        const rename = (str) => (oldName && String(str).startsWith(prefix)) ? title + ' ' + String(str).slice(prefix.length) : str;
+        const rename = (str) => (oldName && String(str) === oldName) ? title
+            : (oldName && String(str).startsWith(prefix)) ? title + ' ' + String(str).slice(prefix.length) : str;   // 單元計畫的標題就等於計畫名稱
         groupTasks.forEach(t => { t.groupName = title; t.title = rename(t.title); });
         if (series) {
             series.groupName = title;
@@ -1418,9 +1494,11 @@ function openToolsModal() {
             </div>
             <div style="font-size:0.8rem; color:var(--sub-text);">生成間隔：${getGroupIntervalText(gId)}${getGroupIntervalText(gId) === '未知' ? '' : ' 天'}</div>
             <div style="display:flex; gap:10px; width:100%;">
-                <button class="action-btn" style="flex:1; border:1px solid var(--border);" onclick="openEditSeries('${gId}')">編輯</button>
-                <button class="action-btn" style="flex:1; border:1px solid var(--border);" onclick="toggleGroupLazy('${gId}')">${g.lazy ? '改成一般填充' : '改成懶惰填充'}</button>
-                <button class="action-btn delete-btn" style="flex:1;" onclick="deletePeriodicGroup('${gId}')">刪除整個群組</button>
+                ${iconBtn('pencil', '編輯', `openEditSeries('${gId}')`, { style: 'flex:1; border:1px solid var(--border);' })}
+                ${g.lazy
+                    ? iconBtn('calendarCheck', '改成一般填充', `toggleGroupLazy('${gId}')`, { style: 'flex:1; border:1px solid var(--border);' })
+                    : iconBtn('hourglass', '改成懶惰填充', `toggleGroupLazy('${gId}')`, { style: 'flex:1; border:1px solid var(--border);' })}
+                ${iconBtn('trash', '刪除整個群組', `deletePeriodicGroup('${gId}')`, { cls: 'delete-btn', style: 'flex:1;' })}
             </div>
             </div>
         `;
@@ -1887,39 +1965,29 @@ function renderTaskButtons(task) {
         // 第一階段且尚未輸入單字：只能先輸入單字
         const needsInput = task.stage === 1 && (!task.vocabState || /^need[_-]input$/.test(task.vocabState));
         if (needsInput) {
-            return `
-                <button class="action-btn" onclick="openVocabInput('${task.id}')">輸入單字</button>
-                <button class="action-btn delete-btn" onclick="deleteTask('${task.id}')">刪除</button>`;
+            return iconBtn('squarePen', '輸入單字', `openVocabInput('${task.id}')`)
+                + iconBtn('trash', '刪除', `deleteTask('${task.id}')`, { cls: 'delete-btn' });
         }
         // 其餘情形（包含第一階段輸入完單字後）一律為：檢視 / 開始 / 刪除
-        return `
-            <button class="action-btn" onclick="viewVocabWords('${task.id}')">檢視</button>
-            <button class="action-btn" onclick="startVocabSession('${task.id}')">開始</button>
-            <button class="action-btn delete-btn" onclick="deleteTask('${task.id}')">刪除</button>
-        `;
+        return iconBtn('eye', '檢視單字', `viewVocabWords('${task.id}')`)
+            + iconBtn('play', '開始', `startVocabSession('${task.id}')`)
+            + iconBtn('trash', '刪除', `deleteTask('${task.id}')`, { cls: 'delete-btn' });
     }
 
     if (task.type === 'vocab_review') {
-        const completeBtnText = task.isCompleted ? '已完成' : '完成';
-        const completeBtnStyle = task.isCompleted ? 'opacity: 0.6;' : '';
-
         // 不另外包一層容器，讓按鈕直接排在 .task-actions 裡，間距與其他任務一致
-        return `
-            <button class="action-btn" onclick="viewVocabWords('${task.id}')">檢視</button>
-            <button class="action-btn" onclick="toggleTaskComplete('${task.id}')" style="${completeBtnStyle}">${completeBtnText}</button>
-            <button class="action-btn delete-btn" onclick="deleteTask('${task.id}')">刪除</button>
-        `;
+        return iconBtn('eye', '檢視單字', `viewVocabWords('${task.id}')`)
+            + iconBtn(task.isCompleted ? 'checkCircle' : 'check', task.isCompleted ? '已完成' : '完成', `toggleTaskComplete('${task.id}')`, { style: task.isCompleted ? 'opacity: 0.6;' : '' })
+            + iconBtn('trash', '刪除', `deleteTask('${task.id}')`, { cls: 'delete-btn' });
     }
 
     // 一般讀書與考試：可以編輯（週期計畫要到「進階工具」編輯）
     const editBtn = (task.type === 'study' || task.type === 'exam')
-        ? `<button class="action-btn" onclick="openEditTask('${task.id}')">編輯</button>`
+        ? iconBtn('pencil', '編輯', `openEditTask('${task.id}')`)
         : '';
-    return `
-        <button class="action-btn" onclick="toggleComplete('${task.id}')">${task.isCompleted ? '已完成' : '完成'}</button>
-        ${editBtn}
-        <button class="action-btn delete-btn" onclick="deleteTask('${task.id}')">刪除</button>
-        `;
+    return iconBtn(task.isCompleted ? 'checkCircle' : 'check', task.isCompleted ? '已完成' : '完成', `toggleComplete('${task.id}')`, { style: task.isCompleted ? 'opacity: 0.6;' : '' })
+        + editBtn
+        + iconBtn('trash', '刪除', `deleteTask('${task.id}')`, { cls: 'delete-btn' });
 }
 
 function toggleTaskComplete(taskId) {
@@ -1985,3 +2053,6 @@ function bindProgressBar(textId, fillId) {
     new MutationObserver(update).observe(text, { childList: true, characterData: true, subtree: true });
     update();
 }
+
+// 說明頁的圖示對照表
+renderStaticIcons();

@@ -1159,13 +1159,21 @@ html[data-font="large"]  { --fs-scale: 1.25; }
 .flashcard-container { height: calc(260px * var(--fs-scale, 1)); }
 .quiz-stage { height: calc(260px * var(--fs-scale, 1)); }
 
-/* 單字庫的學習模式：扁扁的分段控制器（不顯示數字；第 N 檔 = 亮左邊 N+1 格；單字卡開啟時，其他三列變暗） */
-.lv-row { display: flex; align-items: center; gap: 8px; margin-top: 6px; transition: opacity .2s; }
+/* 單字庫的學習模式：四個方塊（點一下切到下一檔；單字卡開啟時，其他三個變暗） */
+.mode-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.mode-tile { display: flex; flex-direction: column; align-items: flex-start; gap: 2px; padding: 8px 10px; border-radius: 10px; text-align: left; cursor: pointer;
+    background: transparent; color: var(--sub-text); border: 1px solid var(--border); transition: background .2s, border-color .2s, color .2s, opacity .2s, transform .15s; }
+.mode-tile:active { transform: scale(.97); }
+.mode-tile .mt-name { font-size: .78rem; opacity: .85; }
+.mode-tile .mt-level { font-size: 1.05rem; font-weight: bold; line-height: 1.2; }
+.mode-tile .mt-dots { display: flex; gap: 4px; margin-top: 3px; }
+.mode-tile .mt-dots i { width: 7px; height: 7px; border-radius: 50%; background: var(--border); transition: background .2s; }
+.mode-tile .mt-dots i.on { background: var(--primary-ink); }
+.mode-tile.on { color: var(--primary-ink); border-color: var(--primary); background: color-mix(in srgb, var(--primary) 16%, transparent); }
+.mode-tile.dim { opacity: .35; pointer-events: none; }
+
+.lv-row { display: flex; align-items: center; gap: 8px; margin-top: 8px; }
 .lv-row > label { display: inline; margin: 0; flex: none; min-width: 3.6em; font-size: .85rem; white-space: nowrap; }
-.lv-seg { display: flex; flex: 1; min-width: 0; gap: 4px; }
-.lv-seg button { flex: 1; height: 22px; padding: 0; border: 0; border-radius: 5px; background: var(--border); cursor: pointer; transition: background .15s; }
-.lv-seg button.active { background: var(--primary); }
-.lv-row.dim { opacity: .35; pointer-events: none; }
 
 /* 三個圓形開關放同一行 */
 .tgl-row { display: flex; gap: 8px; margin-top: 10px; }
@@ -1175,3 +1183,12 @@ html[data-font="large"]  { --fs-scale: 1.25; }
 .tgl::after { content: ""; position: absolute; top: 2px; left: 2px; width: 18px; height: 18px; border-radius: 50%; background: #fff; box-shadow: 0 1px 3px rgba(0,0,0,.4); transition: transform .2s; }
 .tgl.on { background: var(--primary); }
 .tgl.on::after { transform: translateX(16px); }
+
+/* 圖示按鈕 */
+.action-btn.ic { display: inline-flex; align-items: center; justify-content: center; min-width: 40px; height: 34px; padding: 0 10px; }
+.action-btn.ic svg { width: 18px; height: 18px; display: block; }
+/* 圖示顏色跟著重點色（深色用提亮、淺色用加深的版本，確保在背景上看得清楚）；刪除維持紅色 */
+.action-btn.ic { color: var(--primary-ink); }
+.action-btn.ic.delete-btn { color: var(--exam-red); }
+.ico { color: var(--primary-ink); }
+.ico svg { width: 1.15em; height: 1.15em; vertical-align: -0.25em; }

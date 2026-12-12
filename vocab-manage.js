@@ -43,7 +43,14 @@ function getVocabWordbankForTask(task) {
 // 舊版的 studyMode（flashcard / choice / spelling / mixed / dictation）沒有 studyLevels 時自動換算。
 // ------------------------------------------
 const VOCAB_LEVEL_KEYS = ['card', 'choice', 'dictation', 'spelling'];
-const VOCAB_LEVEL_MAX = { card: 1, choice: 3, dictation: 3, spelling: 3 };   // 聽寫 3 檔目前和 2 檔完全一樣（保留給之後的功能）
+const VOCAB_LEVEL_MAX = { card: 1, choice: 3, dictation: 3, spelling: 3 };
+// 方塊上顯示的檔位名稱（檔位 0 1 2 3）；聽寫的 3 檔目前和 2 檔相同，標成「全部＋」
+const VOCAB_LEVEL_LABELS = {
+    card: ['關', '開'],
+    choice: ['關', '部分', '全部', '所有'],
+    dictation: ['關', '部分', '全部', '全部＋'],
+    spelling: ['關', '部分', '全部', '所有']
+};   // 聽寫 3 檔目前和 2 檔完全一樣（保留給之後的功能）
 
 function findGroupByUnitId(unitId) {
     if (!unitId) return null;
@@ -114,13 +121,14 @@ function syncVocabModeControls(group) {
     const lv = getGroupLevels(group);
 
     VOCAB_LEVEL_KEYS.forEach(key => {
-        const seg = document.getElementById('vocab-seg-' + key);
-        if (!seg) return;
-        seg.querySelectorAll('button').forEach(btn => {
-            btn.classList.toggle('active', parseInt(btn.dataset.level, 10) <= lv[key]);   // 第 N 檔亮左邊 N+1 格
-        });
-        // 單字卡開啟時，其他三個控制器變暗、不能點
-        if (key !== 'card' && seg.parentElement) seg.parentElement.classList.toggle('dim', lv.card === 1);
+        const tile = document.getElementById('vocab-seg-' + key);
+        if (!tile) return;
+        const level = lv[key];
+        tile.querySelector('.mt-level').textContent = VOCAB_LEVEL_LABELS[key][level];
+        tile.querySelector('.mt-dots').innerHTML = Array.from({ length: VOCAB_LEVEL_MAX[key] }, (_, i) => `<i class="${i < level ? 'on' : ''}"></i>`).join('');
+        tile.classList.toggle('on', level > 0);
+        // 單字卡開啟時，其他三個方塊變暗、不能點
+        if (key !== 'card') tile.classList.toggle('dim', lv.card === 1);
     });
 
     const maxInput = document.getElementById('vocab-max-questions');
@@ -145,9 +153,18 @@ function syncVocabModeControls(group) {
     setTgl('vocab-autoflip-btn', group && group.autoFlip);
     setTgl('vocab-autoplay-btn', group && group.autoPlay);
     setTgl('vocab-readingfirst-btn', group && group.readingFirst);
+    setTgl('vocab-unitplanlazy-btn', group && group.unitPlanLazy);
 }
 
-// 分段控制器：把某一項調到指定檔位
+// 點方塊：切到下一檔，到最後一檔再點回「關」
+function cycleVocabLevel(key) {
+    const group = vocabBanks.find(g => g.groupId === currentSelectedGroupId);
+    if (!group || !VOCAB_LEVEL_KEYS.includes(key)) return;
+    const next = (getGroupLevels(group)[key] + 1) % (VOCAB_LEVEL_MAX[key] + 1);
+    setVocabLevel(key, next);
+}
+
+// 把某一項調到指定檔位
 function setVocabLevel(key, level) {
     const group = vocabBanks.find(g => g.groupId === currentSelectedGroupId);
     if (!group || !VOCAB_LEVEL_KEYS.includes(key)) return;
@@ -211,6 +228,15 @@ function changeVocabReadingFirst() {
     const group = vocabBanks.find(g => g.groupId === currentSelectedGroupId);
     if (!group) return;
     group.readingFirst = !group.readingFirst;
+    saveVocabBanks();
+    syncVocabModeControls(group);
+}
+
+// 單元計畫懶惰填充：從這個單字庫的單元建立的單獨計畫，要不要用懶惰填充
+function changeVocabUnitPlanLazy() {
+    const group = vocabBanks.find(g => g.groupId === currentSelectedGroupId);
+    if (!group) return;
+    group.unitPlanLazy = !group.unitPlanLazy;
     saveVocabBanks();
     syncVocabModeControls(group);
 }
@@ -923,8 +949,8 @@ function renderVocabManager() {
                 <span style="display: block; font-size: 0.85rem; opacity: 0.7;">${unitCount} 個單元，${describeVocabMode(group)}</span>
             </div>
             <div style="display: flex; gap: 8px; flex-shrink: 0;">
-                <button class="action-btn" onclick="openVocabUnitsModal('${group.groupId}')">檢視單元</button>
-                <button class="action-btn delete-btn" onclick="deleteVocabGroup('${group.groupId}')">刪除</button>
+                ${iconBtn('list', '檢視單元', `openVocabUnitsModal('${group.groupId}')`)}
+                ${iconBtn('trash', '刪除', `deleteVocabGroup('${group.groupId}')`, { cls: 'delete-btn' })}
             </div>
         `;
         listContainer.appendChild(row);
@@ -1015,9 +1041,10 @@ function openVocabUnitsModal(groupId) {
                     <span style="font-size: 0.85rem; opacity: 0.7; margin-left: 6px; white-space: nowrap;">(${wordCount} 個單字)</span>
                 </div>
                 <div style="display: flex; gap: 8px;">
-                    <button class="action-btn" style="flex: 1;" onclick="openVocabBankDetail('${unit.id}')">檢視/編輯</button>
-                    <button class="action-btn" style="flex: 1;" onclick="startVocabUnitSession('${unit.id}')">開始</button>
-                    <button class="action-btn delete-btn" style="flex: 1;" onclick="deleteVocabUnit('${unit.id}')">刪除</button>
+                    ${iconBtn('pencil', '檢視/編輯單字', `openVocabBankDetail('${unit.id}')`, { style: 'flex: 1;' })}
+                    ${iconBtn('play', '開始', `startVocabUnitSession('${unit.id}')`, { style: 'flex: 1;' })}
+                    ${iconBtn('calendarPlus', '建立計畫', `openUnitPlanModal('${unit.id}')`, { style: 'flex: 1;' })}
+                    ${iconBtn('trash', '刪除', `deleteVocabUnit('${unit.id}')`, { cls: 'delete-btn', style: 'flex: 1;' })}
                 </div>
             `;
             listContainer.appendChild(row);
@@ -1328,7 +1355,7 @@ function renderWrongBookList() {
                     <strong>${escapeHtml(it.word.word)}</strong>
                     <span style="opacity: 0.8; margin-left: 6px;">${escapeHtml(meaning)}</span>
                 </div>
-                <button class="action-btn delete-btn" style="flex-shrink: 0;" onclick="removeFromWrongBook('${escapeHtml(it.id)}')">移除</button>
+                ${iconBtn('x', '從錯題本移除', `removeFromWrongBook('${escapeHtml(it.id)}')`, { cls: 'delete-btn', style: 'flex-shrink: 0;' })}
             </div>
             <div style="font-size: 0.78rem; opacity: 0.7;">答錯 ${it.stat.count} 次 ・ 連續答對 ${it.stat.streak || 0}/${WRONGBOOK_CLEAR_STREAK} ・ ${escapeHtml(it.group.groupName || '')} › ${escapeHtml(it.unit.name || '')}</div>
         </div>`;
