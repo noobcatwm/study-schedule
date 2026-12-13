@@ -6,7 +6,7 @@ try { importScripts('version.js'); } catch (e) { /* 讀不到就用備用名稱 
 const CACHE = 'study-planner-' + (typeof APP_VERSION === 'string' ? APP_VERSION : 'dev');
 const SHELL = [
   './', 'index.html', 'style.css',
-  'version.js', 'config-state.js', 'extras.js', 'main.js', 'vocab-manage.js', 'vocab-quiz.js',
+  'version.js', 'config-state.js', 'extras.js', 'main.js', 'vocab-manage.js', 'vocab-quiz.js', 'vocab-scan.js',
   'manifest.webmanifest', 'icon-192.png', 'icon-512.png', 'apple-touch-icon.png'
 ];
 

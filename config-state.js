@@ -324,7 +324,15 @@ const ICON_PATHS = {
     calendarCheck:'<path d="M8 2v4"/><path d="M16 2v4"/><rect width="18" height="18" x="3" y="4" rx="2"/><path d="M3 10h18"/><path d="m9 16 2 2 4-4"/>',
     list:       '<path d="M8 6h13"/><path d="M8 12h13"/><path d="M8 18h13"/><path d="M3 6h.01"/><path d="M3 12h.01"/><path d="M3 18h.01"/>',
     hourglass:  '<path d="M5 22h14"/><path d="M5 2h14"/><path d="M17 22v-4.2a2 2 0 0 0-.6-1.4L12 12l-4.4 4.4A2 2 0 0 0 7 17.8V22"/><path d="M7 2v4.2a2 2 0 0 0 .6 1.4L12 12l4.4-4.4A2 2 0 0 0 17 6.2V2"/>',
-    x:          '<path d="M18 6 6 18"/><path d="m6 6 12 12"/>'
+    x:          '<path d="M18 6 6 18"/><path d="m6 6 12 12"/>',
+    plus:       '<path d="M5 12h14"/><path d="M12 5v14"/>',
+    squareCheck:'<rect width="18" height="18" x="3" y="3" rx="2"/><path d="m9 12 2 2 4-4"/>',
+    arrowRight: '<path d="M5 12h14"/><path d="m12 5 7 7-7 7"/>',
+    camera:     '<path d="M14.5 4h-5L7 7H4a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2V9a2 2 0 0 0-2-2h-3l-2.5-3z"/><circle cx="12" cy="13" r="3"/>',
+    image:      '<rect width="18" height="18" x="3" y="3" rx="2"/><circle cx="9" cy="9" r="2"/><path d="m21 15-3.1-3.1a2 2 0 0 0-2.8 0L6 21"/>',
+    sliders:    '<path d="M20 7h-9"/><path d="M14 17H5"/><circle cx="17" cy="17" r="3"/><circle cx="7" cy="7" r="3"/>',
+    chevronUp:  '<path d="m18 15-6-6-6 6"/>',
+    chevronDown:'<path d="m6 9 6 6 6-6"/>'
 };
 
 function iconSvg(name) {
@@ -341,4 +349,12 @@ function iconBtn(name, label, onclick, opts = {}) {
 // 說明頁等靜態文字裡的 <span class="ico" data-icon="check"></span> 換成圖示
 function renderStaticIcons() {
     document.querySelectorAll('[data-icon]').forEach(el => { el.innerHTML = iconSvg(el.dataset.icon); });
+}
+
+// 排序用的上下小按鈕（一組兩顆，疊在一起）。disabled 時變淡（已經在最上面／最下面）
+function movePairHtml(upOnclick, downOnclick, upDisabled, downDisabled) {
+    return `<div class="mv-pair">`
+        + `<button type="button" title="上移" aria-label="上移"${upDisabled ? ' disabled' : ''} onclick="${upOnclick}">${iconSvg('chevronUp')}</button>`
+        + `<button type="button" title="下移" aria-label="下移"${downDisabled ? ' disabled' : ''} onclick="${downOnclick}">${iconSvg('chevronDown')}</button>`
+        + `</div>`;
 }

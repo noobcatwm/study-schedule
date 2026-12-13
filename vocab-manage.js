@@ -380,16 +380,9 @@ function addVocabRow(word = '', meaning = '', reading = '', containerId = 'vocab
     wordInput.placeholder = '單字';
     wordInput.value = word || '';
 
-    // 意思區：至少一欄，可用「＋ 意思」新增
+    // 意思區：至少一欄，用這一列最右邊的「＋」圖示新增
     const meaningsEl = document.createElement('div');
     meaningsEl.className = 'vocab-meanings';
-
-    const addMeaningBtn = document.createElement('button');
-    addMeaningBtn.type = 'button';
-    addMeaningBtn.className = 'vocab-meaning-add';
-    addMeaningBtn.textContent = '＋ 意思';
-    addMeaningBtn.onclick = () => addMeaningField(meaningsEl, '').focus();
-    meaningsEl.appendChild(addMeaningBtn);
 
     let meaningList = (Array.isArray(meaning) ? meaning : [meaning])
         .map(m => String(m ?? '')).filter(m => m.trim() !== '');
@@ -411,11 +404,23 @@ function addVocabRow(word = '', meaning = '', reading = '', containerId = 'vocab
     noteInput.value = normalizeNoteText(note);
     noteInput.addEventListener('input', () => autoGrowTextarea(noteInput));
 
-    const delBtn = document.createElement('button');
-    delBtn.type = 'button';
-    delBtn.className = 'vocab-del-btn';
-    delBtn.textContent = '✕';
-    delBtn.onclick = () => row.remove();
+    // 最右邊的操作區：上移、下移、新增意思、刪除這個單字（都是圖示）
+    const actions = document.createElement('div');
+    actions.className = 'vocab-actions';
+    const mkAct = (cls, icon, label, handler) => {
+        const b = document.createElement('button');
+        b.type = 'button';
+        b.className = 'vocab-act ' + cls;
+        b.title = label;
+        b.setAttribute('aria-label', label);
+        b.innerHTML = iconSvg(icon);
+        b.onclick = handler;
+        return b;
+    };
+    actions.appendChild(mkAct('act-up', 'chevronUp', '上移', () => moveVocabRow(row, -1)));
+    actions.appendChild(mkAct('act-add', 'plus', '新增意思', () => addMeaningField(meaningsEl, '').focus()));
+    actions.appendChild(mkAct('act-down', 'chevronDown', '下移', () => moveVocabRow(row, 1)));
+    actions.appendChild(mkAct('act-del', 'x', '刪除這個單字', () => row.remove()));
 
     // 編號（1. 2. 3.）由 CSS counter 依列順序自動產生，新增 / 刪除單字後會自動重排
     const numEl = document.createElement('div');
@@ -427,11 +432,20 @@ function addVocabRow(word = '', meaning = '', reading = '', containerId = 'vocab
     row.appendChild(meaningsEl);
     row.appendChild(readingInput);
     row.appendChild(noteInput);
-    row.appendChild(delBtn);
+    row.appendChild(actions);
     container.appendChild(row);
 
     autoGrowTextarea(noteInput);
     return row;
+}
+
+// 單字上下移動：只換 DOM 順序，編號（1. 2. 3.）由 CSS 計數器自動更新，存檔時依目前順序儲存
+function moveVocabRow(row, dir) {
+    const sib = dir < 0 ? row.previousElementSibling : row.nextElementSibling;
+    if (!sib || !sib.classList.contains('vocab-row')) return;
+    if (dir < 0) row.parentNode.insertBefore(row, sib);
+    else row.parentNode.insertBefore(sib, row);
+    row.scrollIntoView({ block: 'nearest' });
 }
 
 // 「＋ 新增一行單字」按鈕：新增空白列、捲到可見處並聚焦單字欄
@@ -491,6 +505,8 @@ function openVocabInput(taskId) {
     const titleEl = document.getElementById('vocab-input-title');
     if (titleEl) titleEl.textContent = `輸入單字：${task.title}`;
 
+    const inputBank = task.vocabBankId ? doubleFind(task.vocabBankId) : null;
+    setRowsWordFont('vocab-input-rows-container', (inputBank && inputBank.vocabFont) || task.vocabFont);
     fillVocabRows('vocab-input-rows-container', getWordsForTask(task));
     openModal('vocab-input-modal');
     applyVocabLayout();
@@ -588,6 +604,12 @@ function limitFlashcardWords(words, task) {
     const max = getGroupMaxQuestions(findGroupByUnitId(task.vocabBankId));
     if (!max || task.type === 'vocab_review' || words.length <= max) return words;
     return shuffleArray(words).slice(0, max);
+}
+
+// 單字輸入欄（編輯畫面與輸入畫面）的字體：跟著該單字庫的字體設定，換字體時立刻更新
+function setRowsWordFont(containerId, font) {
+    const el = document.getElementById(containerId);
+    if (el) el.dataset.wordFont = (font === 'jp') ? 'jp' : 'default';
 }
 
 function getCustomFontClass(vocabFont) {
@@ -916,6 +938,7 @@ function openVocabGroupDetail(taskId) {
     const fontSelect = document.getElementById('vocab-font-select');
     if (fontSelect) fontSelect.value = bank.vocabFont || 'default';
 
+    setRowsWordFont('vocab-rows-container', bank.vocabFont);
     fillVocabRows('vocab-rows-container', getWordsForTask(task));
     openModal('vocab-detail-modal');
     applyVocabLayout();
@@ -948,13 +971,36 @@ function renderVocabManager() {
                 <strong>${escapeHtml(group.groupName || '未命名群組')}</strong>
                 <span style="display: block; font-size: 0.85rem; opacity: 0.7;">${unitCount} 個單元，${describeVocabMode(group)}</span>
             </div>
-            <div style="display: flex; gap: 8px; flex-shrink: 0;">
+            <div style="display: flex; gap: 8px; flex-shrink: 0; align-items: center;">
+                ${movePairHtml(`moveVocabGroup('${group.groupId}', -1)`, `moveVocabGroup('${group.groupId}', 1)`, gi === 0, gi === vocabBanks.length - 1)}
                 ${iconBtn('list', '檢視單元', `openVocabUnitsModal('${group.groupId}')`)}
                 ${iconBtn('trash', '刪除', `deleteVocabGroup('${group.groupId}')`, { cls: 'delete-btn' })}
             </div>
         `;
         listContainer.appendChild(row);
     });
+}
+
+// 單字庫（主題）上下移動
+function moveVocabGroup(groupId, dir) {
+    const i = vocabBanks.findIndex(g => g.groupId === groupId);
+    const j = i + dir;
+    if (i < 0 || j < 0 || j >= vocabBanks.length) return;
+    [vocabBanks[i], vocabBanks[j]] = [vocabBanks[j], vocabBanks[i]];
+    saveVocabBanks();
+    renderVocabManager();
+}
+
+// 單元在主題內上下移動
+function moveVocabUnit(unitId, dir) {
+    const group = vocabBanks.find(g => g.groupId === currentSelectedGroupId);
+    if (!group || !Array.isArray(group.units)) return;
+    const i = group.units.findIndex(u => u.id === unitId);
+    const j = i + dir;
+    if (i < 0 || j < 0 || j >= group.units.length) return;
+    [group.units[i], group.units[j]] = [group.units[j], group.units[i]];
+    saveVocabBanks();
+    openVocabUnitsModal(currentSelectedGroupId);
 }
 
 // 「單字」畫面 → 新增單字庫：一次建立多個空白單元，單字之後再到單元裡輸入
@@ -1025,7 +1071,7 @@ function openVocabUnitsModal(groupId) {
     if (units.length === 0) {
         listContainer.innerHTML = '<p style="text-align:center; opacity:0.5; padding: 20px 0;">此主題下無單元</p>';
     } else {
-        units.forEach(unit => {
+        units.forEach((unit, ui) => {
             const wordCount = (unit.words || []).length;
             const displayName = unit.name || unit.title || '未命名單元';
 
@@ -1040,7 +1086,8 @@ function openVocabUnitsModal(groupId) {
                     <strong>${escapeHtml(displayName)}</strong>
                     <span style="font-size: 0.85rem; opacity: 0.7; margin-left: 6px; white-space: nowrap;">(${wordCount} 個單字)</span>
                 </div>
-                <div style="display: flex; gap: 8px;">
+                <div style="display: flex; gap: 8px; align-items: center;">
+                    ${movePairHtml(`moveVocabUnit('${unit.id}', -1)`, `moveVocabUnit('${unit.id}', 1)`, ui === 0, ui === units.length - 1)}
                     ${iconBtn('pencil', '檢視/編輯單字', `openVocabBankDetail('${unit.id}')`, { style: 'flex: 1;' })}
                     ${iconBtn('play', '開始', `startVocabUnitSession('${unit.id}')`, { style: 'flex: 1;' })}
                     ${iconBtn('calendarPlus', '建立計畫', `openUnitPlanModal('${unit.id}')`, { style: 'flex: 1;' })}
@@ -1145,6 +1192,7 @@ function openVocabBankDetail(unitId) {
     const fontSelect = document.getElementById('vocab-font-select');
     if (fontSelect) fontSelect.value = bank.vocabFont || 'default';
 
+    setRowsWordFont('vocab-rows-container', bank.vocabFont);
     fillVocabRows('vocab-rows-container', bank.words);
     openModal('vocab-detail-modal');
     applyVocabLayout();
@@ -1186,6 +1234,7 @@ function saveVocabDetailModal() {
 // 單字詳細視窗右上角：切換該單字庫的字體
 function changeVocabGroupFont() {
     const font = document.getElementById('vocab-font-select').value;
+    setRowsWordFont('vocab-rows-container', font);   // 單字欄的字體馬上跟著換
     const bank = currentWorkingBankId ? doubleFind(currentWorkingBankId) : null;
     if (!bank) return;
 

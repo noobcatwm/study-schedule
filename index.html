@@ -55,6 +55,10 @@
 
     <!-- 日曆：原本的行事曆畫面 -->
     <section class="view" id="view-calendar">
+      <div class="cal-toolbar">
+        <span class="cal-hint" id="cal-select-hint"></span>
+        <button type="button" class="action-btn ic" id="cal-select-btn" title="多選" aria-label="多選" onclick="toggleCalendarSelectMode()"><span data-icon="squareCheck"></span></button>
+      </div>
       <div class="calendar-head">
         <div class="capacity-row" id="capacity-row"></div>
         <div class="week-header">
@@ -63,6 +67,21 @@
       </div>
       <div class="calendar-scroll" id="calendar-scroll">
         <div class="calendar-grid" id="calendar-grid"></div>
+      </div>
+      <!-- 多選模式的操作列 -->
+      <div class="select-bar" id="select-bar">
+        <div class="sb-row">
+          <span id="sb-count">已選 0 天・0 個任務</span>
+          <span style="flex: 1;"></span>
+          <button type="button" class="action-btn" onclick="clearCalendarSelection()">清除選取</button>
+        </div>
+        <div class="sb-row">
+          <div class="tgl-item" style="flex: none; gap: 8px;"><span>含重大考試</span><button type="button" class="tgl" id="sb-exam-tgl" role="switch" aria-checked="false" onclick="toggleSelectExams()"></button></div>
+          <span style="flex: 1;"></span>
+          <button type="button" class="action-btn ic" id="sb-complete" title="標記完成" aria-label="標記完成" onclick="selectedComplete()"><span data-icon="check"></span></button>
+          <button type="button" class="action-btn ic" id="sb-move" title="移動日期" aria-label="移動日期" onclick="selectedMove()"><span data-icon="arrowRight"></span></button>
+          <button type="button" class="action-btn ic delete-btn" id="sb-delete" title="刪除" aria-label="刪除" onclick="selectedDelete()"><span data-icon="trash"></span></button>
+        </div>
       </div>
     </section>
 
@@ -208,7 +227,9 @@
           <li><span class="ico" data-icon="calendarPlus"></span> 建立計畫（單元的複習計畫）</li>
           <li><span class="ico" data-icon="list"></span> 檢視單元（單字庫主題）</li>
           <li><span class="ico" data-icon="hourglass"></span> 改成懶惰填充，<span class="ico" data-icon="calendarCheck"></span> 改成一般填充（週期計畫管理）</li>
-          <li><span class="ico" data-icon="trash"></span> 刪除，<span class="ico" data-icon="x"></span> 從錯題本移除</li>
+          <li><span class="ico" data-icon="chevronUp"></span><span class="ico" data-icon="chevronDown"></span> 上移、下移（調整單字庫、單元、單字的順序）</li>
+          <li><span class="ico" data-icon="plus"></span> 新增意思（在單字列的最右邊）</li>
+          <li><span class="ico" data-icon="trash"></span> 刪除，<span class="ico" data-icon="x"></span> 從錯題本移除、刪除單字列</li>
         </ul>
 
         <h4>編輯計畫</h4>
@@ -229,6 +250,16 @@
           <li>點日期格子，可查看那一天的計畫、新增、打勾完成或刪除。</li>
           <li>在日期視窗裡長按任務，可以拖到別的日期。（「今天」畫面不能拖曳。）</li>
           <li>已完成的計畫會變淡。</li>
+          <li>日曆可以一直往上或往下滑，沒有月份上限；滑到接近盡頭時會自動接上更多月份。</li>
+        </ul>
+
+        <h4>日曆多選（批量操作）</h4>
+        <ul>
+          <li>日曆上方右邊的 <span class="ico" data-icon="squareCheck"></span> 按鈕可以開關多選模式。開啟後點日期格子是「選取／取消選取」（不會開日期視窗），選到的格子會變色並打勾。</li>
+          <li><b>滑動選取</b>：手指在日期格子上長按約一秒不到（約 0.3 秒）再拖曳，經過的格子都會被選取；從已選的格子開始拖，則是取消選取。拖到畫面上下緣會自動捲動。電腦上直接按住滑鼠拖曳即可。</li>
+          <li>底下的操作列會顯示已選幾天、共幾個任務。「<b>含重大考試</b>」開關決定考試要不要一起算進去，預設關閉，避免誤改考試。</li>
+          <li>操作列有三個動作：<span class="ico" data-icon="check"></span> 標記完成（輔助記憶的單字計畫要走「開始」流程完成，批量標記會略過它們）、<span class="ico" data-icon="arrowRight"></span> 移動日期（輸入要移幾天，正數往後、負數往前，所有選到的任務一起移）、<span class="ico" data-icon="trash"></span> 刪除。做完動作會清除選取，但仍留在多選模式。</li>
+          <li>再按一次右上角的按鈕或切到別的畫面，就會離開多選模式。</li>
         </ul>
 
         <h4>系列合併卡</h4>
@@ -245,7 +276,6 @@
         <h4>順延、清除與系列管理（進階工具）</h4>
         <ul>
           <li><b>全體未完成計畫順延一天</b>：今天起所有未完成、非考試的計畫往後一天（懶惰填充中還沒排入的部分也一起），適合臨時要休息的日子。</li>
-          <li><b>清除指定月份</b>：刪除該月份的所有計畫，考試會保留。</li>
           <li><b>週期計畫管理</b>：在進階工具最下方，可以編輯、切換填充方式，或直接刪除整個系列。</li>
         </ul>
       </div>
@@ -294,9 +324,20 @@
         <ul>
           <li>每個單字有四個欄位：單字、意思、讀音、補充；每個單字前面有自動編號。</li>
           <li>右上角可切換<b>直排檢視</b>（一個單字一行，只顯示單字與意思）與<b>橫排檢視</b>（四個欄位各一橫行）。要輸入讀音與補充請用橫排；直排時看不到這兩欄，但資料仍然保留。</li>
-          <li>一字多義：按「＋ 意思」新增多個意思，刷單字時會分行並加上編號。</li>
+          <li>一字多義：按單字列最右邊的「＋」圖示新增多個意思，刷單字時會分行並加上編號。</li>
           <li>補充欄可直接按 Enter 換行，刷單字時會照樣換行。</li>
           <li>儲存時，單字、意思、讀音前後多打的空白會自動去掉。</li>
+        </ul>
+
+        <h4>拍照抓單字（AI 辨識）</h4>
+        <ul>
+          <li>輸入或編輯單字的視窗裡有「拍照抓單字」按鈕（旁邊的圖片圖示是從相簿選圖）。手機會直接開後置相機，電腦則是選擇圖片檔。</li>
+          <li><b>第一次使用</b>：按旁邊的設定圖示，貼上 Google Gemini API Key 並儲存（可在 Google AI Studio 免費建立）。Key 只存在這台裝置的瀏覽器，不會進備份檔，換裝置要重新貼。沒設定就按拍照，會先提醒你去設定。</li>
+          <li>圖片會先在手機上縮小（最長邊 1200px）再送給 Gemini 辨識，通常幾秒內完成。辨識期間會顯示「正在透過 AI 辨識單字中...」，按鈕會暫時鎖住。</li>
+          <li><b>篩選規則</b>：如果單字旁邊有手寫的打勾、畫線、圈選或螢光筆標記，只會抓有標記的單字；整頁都沒有記號才抓全部單字。</li>
+          <li>AI 會整理出單字（原形小寫）、1～2 個意思、讀音（KK 音標），以及可選的「補充」。補充欄是簡短的搭配或用法，像是「afford to + V / afford a car」、「apply for (申請) / apply to (向...申請)」。設定裡有開關，關閉時補充欄一律留空。</li>
+          <li>辨識完會先跳出「確認匯入單字」視窗：每個單字都有單字、意思、讀音、補充四個欄位可以直接改，誤抓的按 ✕ 移除，漏抓的按「新增空白列」補上，已經在清單裡的單字會標示「已在清單中」。按「確認匯入」會把它們加進目前的單字清單，<b>最後還要按該視窗的「儲存」才會寫進單字庫</b>（和批次貼上一樣）。</li>
+          <li>失敗時會告訴你原因：Key 無效、網路中斷、用量超過限制、圖片中找不到單字、AI 回傳格式錯誤等。</li>
         </ul>
 
         <h4>批次貼上</h4>
@@ -334,6 +375,12 @@
           <li><b>最大題數</b>：留空（或 0）是不限制。它只限制「1 部分」的題數（和單字卡的 1），2、3 檔不受影響；選擇題、聽寫、拼寫各自計算。例如設 20，選擇題 1 檔最多 20 題，聽寫 1 檔也最多 20 題。待複習單字任務不受最大題數限制。單字卡超過最大題數時，會隨機抽這麼多張。</li>
           <li><b>舊設定</b>：更新前選的學習模式會自動換算：選擇題 → 選擇題 3；拼寫 → 拼寫 3；混合 → 選擇題 3 ＋ 拼寫 3；聽寫 → 聽寫 2；單字卡 → 單字卡 1。</li>
           <li>「拼寫內容」（拼單字／拼讀音）與「拼寫難度」在有聽寫或拼寫時才會出現。</li>
+        </ul>
+
+        <h4>調整順序</h4>
+        <ul>
+          <li><b>單字庫與單元</b>：「單字」畫面每個單字庫、「檢視單元」裡每個單元左邊有一組上下箭頭，按一下就往上或往下移一格，最上面與最下面的那一顆會變淡。順序會存起來。</li>
+          <li><b>單字</b>：輸入單字與檢視／編輯單字的畫面中，每一列最右邊有上下箭頭，可以調整這個單字的位置；左邊的編號會跟著重排，按「儲存」之後順序才會寫入單字庫。直排檢視時最右邊是 2×2 的小圖示（上移、新增意思、下移、刪除），橫排檢視時在每張卡片的右上角排成一排。</li>
         </ul>
 
         <h4>從單元建立複習計畫</h4>
@@ -540,12 +587,6 @@
         </button>
         <div style="font-size: 0.75rem; opacity: 0.6; margin-bottom: 5px;">開啟時，過期沒完成的計畫會標示逾期，並集中顯示在「今天」畫面。</div>
         
-        <div style="display:flex; gap:10px; margin-top: 15px;">
-          <input type="month" id="clear-month-input" style="flex: 1;">
-          <button class="primary-btn" style="background: var(--exam-red); flex: 1;" onclick="clearSpecificMonth()">
-            清除指定月份
-          </button>
-        </div>
       </div>
 
       <div class="section-title">週期計畫管理 (Series)</div>
@@ -676,15 +717,15 @@
       <button class="action-btn" id="vocab-input-layout-btn" onclick="toggleVocabLayout()" style="flex-shrink: 0; white-space: nowrap;">切換為橫排檢視</button>
     </div>
     <p style="font-size: 0.85rem; opacity: 0.7; margin-bottom: 10px;">
-      每個單字有四個欄位：單字、意思、讀音、補充。直排檢視只顯示單字與意思，要輸入讀音與補充請切換為橫排檢視。一字多義可按「＋ 意思」新增多個意思；補充可直接按 Enter 換行：
+      每個單字有四個欄位：單字、意思、讀音、補充。直排檢視只顯示單字與意思，要輸入讀音與補充請切換為橫排檢視。一字多義可按每列最右邊的「＋」新增多個意思；每列最右邊的上下箭頭可以調整單字順序；補充可直接按 Enter 換行：
     </p>
 
     <!-- 欄位標題行 -->
-    <div id="vocab-input-header" style="display: grid; grid-template-columns: 30px minmax(0, 1fr) minmax(0, 1.4fr) 34px; gap: 6px; margin-bottom: 5px; font-weight: bold; font-size: 0.85rem; opacity: 0.8;">
+    <div id="vocab-input-header" style="display: grid; grid-template-columns: 30px minmax(0, 1fr) minmax(0, 1.4fr) 58px; gap: 6px; margin-bottom: 5px; font-weight: bold; font-size: 0.85rem; opacity: 0.8;">
       <div></div>
       <div style="flex: 1;">單字 (必填)</div>
       <div style="flex: 1.4;">意思</div>
-      <div style="width: 34px;"></div>
+      <div style="width: 58px;"></div>
     </div>
 
     <div id="vocab-input-rows-container" style="max-height: 45vh; overflow-y: auto; margin-bottom: 10px; display: flex; flex-direction: column; gap: 8px;">
@@ -699,6 +740,12 @@
       <button class="action-btn" onclick="openVocabPaste('vocab-input-rows-container')" style="flex: 1; border: 1px dashed var(--border);">
         批次貼上
       </button>
+    </div>
+    <!-- AI 拍照抓單字：拍照／選相簿／設定 API Key -->
+    <div class="scan-row" style="margin-top: -7px;">
+      <button type="button" class="action-btn scan-btn scan-main" onclick="startVocabScan('vocab-input-rows-container', 'camera')"><span class="ico" data-icon="camera"></span> 拍照抓單字</button>
+      <button type="button" class="action-btn ic scan-btn" title="從相簿選圖" aria-label="從相簿選圖" onclick="startVocabScan('vocab-input-rows-container', 'gallery')"><span data-icon="image"></span></button>
+      <button type="button" class="action-btn ic" title="AI 掃描設定（API Key）" aria-label="AI 掃描設定" onclick="openScanSettings()"><span data-icon="sliders"></span></button>
     </div>
 
     <div style="display: flex; gap: 10px; justify-content: flex-end;">
@@ -873,9 +920,11 @@
             <span class="mt-name">拼寫</span><span class="mt-level"></span><span class="mt-dots"></span>
           </button>
         </div>
+        <!-- 最大題數（只限制 1 檔）＋ 單元計畫懶惰填充（從單元建立的單獨計畫是否用懶惰填充）放同一行 -->
         <div class="lv-row">
           <label for="vocab-max-questions">最大題數</label>
-          <input type="number" id="vocab-max-questions" min="0" step="1" inputmode="numeric" placeholder="不限" onchange="changeVocabMaxQuestions()" style="flex: 1; min-width: 0; padding: 4px 6px; border-radius: 6px; background: var(--bg); color: var(--text); border: 1px solid var(--border);">
+          <input type="number" id="vocab-max-questions" min="0" step="1" inputmode="numeric" placeholder="不限" onchange="changeVocabMaxQuestions()" style="flex: none; width: 70px; min-width: 0; padding: 4px 6px; border-radius: 6px; background: var(--bg); color: var(--text); border: 1px solid var(--border);">
+          <div class="tgl-item" style="flex: 1; margin-left: 6px;"><span>單元計畫懶惰填充</span><button type="button" id="vocab-unitplanlazy-btn" class="tgl" role="switch" aria-checked="false" onclick="changeVocabUnitPlanLazy()"></button></div>
         </div>
         <!-- 拼寫內容與難度：只在有聽寫或拼寫時出現 -->
         <div id="vocab-spell-target-row" class="lv-row hidden">
@@ -894,10 +943,6 @@
           <div class="tgl-item"><span>答題後翻面</span><button type="button" id="vocab-autoflip-btn" class="tgl" role="switch" aria-checked="false" onclick="changeVocabAutoFlip()"></button></div>
           <div class="tgl-item"><span>自動播放</span><button type="button" id="vocab-autoplay-btn" class="tgl" role="switch" aria-checked="false" onclick="changeVocabAutoPlay()"></button></div>
           <div class="tgl-item"><span>優先念讀音</span><button type="button" id="vocab-readingfirst-btn" class="tgl" role="switch" aria-checked="false" onclick="changeVocabReadingFirst()"></button></div>
-        </div>
-        <!-- 從單元建立的單獨計畫：開啟時用懶惰填充（今天負荷夠才排入，之後每個階段也依負荷放出） -->
-        <div class="tgl-row" style="margin-top: 8px;">
-          <div class="tgl-item"><span>單元計畫懶惰填充</span><button type="button" id="vocab-unitplanlazy-btn" class="tgl" role="switch" aria-checked="false" onclick="changeVocabUnitPlanLazy()"></button></div>
         </div>
       </div>
 
@@ -924,11 +969,11 @@
       </div>
       
       <!-- 欄位標題提示 -->
-      <div id="vocab-detail-header" style="display: grid; grid-template-columns: 30px minmax(0, 1fr) minmax(0, 1.4fr) 34px; gap: 6px; font-size: 0.8rem; opacity: 0.7; padding: 0 9px; margin-bottom: 4px;">
+      <div id="vocab-detail-header" style="display: grid; grid-template-columns: 30px minmax(0, 1fr) minmax(0, 1.4fr) 58px; gap: 6px; font-size: 0.8rem; opacity: 0.7; padding: 0 9px; margin-bottom: 4px;">
         <div></div>
         <div style="flex: 1;">單字</div>
         <div style="flex: 1.4;">意思</div>
-        <div style="width: 34px;"></div>
+        <div style="width: 58px;"></div>
       </div>
 
       <!-- 動態清單容器：放所有單字列 -->
@@ -943,6 +988,12 @@
           批次貼上
         </button>
       </div>
+      <!-- AI 拍照抓單字：拍照／選相簿／設定 API Key -->
+      <div class="scan-row" style="margin-bottom: 10px; margin-top: -2px;">
+        <button type="button" class="action-btn scan-btn scan-main" onclick="startVocabScan('vocab-rows-container', 'camera')"><span class="ico" data-icon="camera"></span> 拍照抓單字</button>
+        <button type="button" class="action-btn ic scan-btn" title="從相簿選圖" aria-label="從相簿選圖" onclick="startVocabScan('vocab-rows-container', 'gallery')"><span data-icon="image"></span></button>
+        <button type="button" class="action-btn ic" title="AI 掃描設定（API Key）" aria-label="AI 掃描設定" onclick="openScanSettings()"><span data-icon="sliders"></span></button>
+    </div>
 
       <div style="display: flex; gap: 10px;">
         <button class="action-btn" onclick="closeModal('vocab-detail-modal')" style="flex: 1;">返回</button>
@@ -973,6 +1024,67 @@
     </div>
   </div>
 
+
+  <!-- AI 掃描單字：隱藏的選檔欄位（拍照用 capture 直接開後置相機；相簿用一般選檔） -->
+  <input type="file" id="vocab-scan-file" accept="image/*" capture="environment" hidden onchange="onVocabScanFile(event)">
+  <input type="file" id="vocab-scan-file-gallery" accept="image/*" hidden onchange="onVocabScanFile(event)">
+
+  <!-- Modal: AI 掃描設定（API Key） -->
+  <div id="vocab-scan-settings-modal" class="modal-overlay">
+    <div class="modal-content" style="max-width: 520px; width: 90%;">
+      <div class="modal-header">
+        <div class="modal-title">AI 掃描設定</div>
+        <button class="close-btn" onclick="closeModal('vocab-scan-settings-modal')">X</button>
+      </div>
+      <div class="form-group">
+        <label>Google Gemini API Key</label>
+        <div style="display: flex; gap: 8px;">
+          <input type="password" id="scan-key-input" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="貼上 AIza 開頭的 Key" style="flex: 1; min-width: 0;">
+          <button type="button" class="action-btn ic" title="顯示／隱藏" aria-label="顯示或隱藏 Key" onclick="toggleScanKeyVisible()"><span data-icon="eye"></span></button>
+        </div>
+        <div id="scan-key-status" style="font-size: 0.78rem; opacity: 0.7; margin-top: 4px;"></div>
+        <div style="display: flex; gap: 8px; margin-top: 8px;">
+          <button type="button" class="action-btn" style="flex: 1; background: var(--accent); color: #fff;" onclick="saveScanKey()">儲存</button>
+          <button type="button" class="action-btn delete-btn" style="flex: 1;" onclick="clearScanKey()">清除</button>
+        </div>
+      </div>
+      <div class="tgl-item" style="margin: 14px 0 4px; gap: 10px;">
+        <span style="font-size: 0.95rem; white-space: normal;">請 AI 產生「補充」欄（精簡用法）</span>
+        <button type="button" id="scan-note-tgl" class="tgl" role="switch" aria-checked="true" onclick="toggleScanNote()"></button>
+      </div>
+      <div style="font-size: 0.75rem; opacity: 0.65; margin-bottom: 12px;">開啟時，補充欄會放簡短的搭配或用法，例如 afford to + V / afford a car。關閉則補充欄留空，辨識也會快一點、省一點用量。</div>
+      <div style="font-size: 0.75rem; opacity: 0.65; line-height: 1.6;">
+        到 Google AI Studio（aistudio.google.com/apikey）登入後可以免費建立 Key。Key 只存在這台裝置的瀏覽器裡，辨識時直接傳給 Google，不會放進備份檔。請不要在別人也會用的裝置上儲存。
+      </div>
+    </div>
+  </div>
+
+  <!-- Modal: 辨識中 -->
+  <div id="vocab-scan-loading" class="modal-overlay">
+    <div class="modal-content" style="max-width: 320px; width: 80%; text-align: center; padding: 28px 20px;">
+      <div class="scan-spinner"></div>
+      <div style="margin-top: 14px; font-size: 1rem;">正在透過 AI 辨識單字中...</div>
+      <div style="margin-top: 6px; font-size: 0.78rem; opacity: 0.6;">通常需要幾秒鐘，請稍候</div>
+    </div>
+  </div>
+
+  <!-- Modal: 確認匯入單字 -->
+  <div id="vocab-scan-modal" class="modal-overlay">
+    <div class="modal-content" style="max-width: 600px; width: 92%;">
+      <div class="modal-header">
+        <div class="modal-title">確認匯入單字</div>
+        <button class="close-btn" onclick="closeModal('vocab-scan-modal')">X</button>
+      </div>
+      <p style="font-size: 0.82rem; opacity: 0.7; margin: 4px 0 10px;">AI 的辨識可能有誤，請檢查並直接修改；誤抓的字按右上角 ✕ 移除，漏掉的字可以新增空白列。意思有兩個時用「；」分隔。</p>
+      <div id="vocab-scan-list" class="scan-list"></div>
+      <button type="button" class="action-btn" style="width: 100%; margin-top: 8px; border: 1px dashed var(--border);" onclick="addBlankScanCard()">＋ 新增空白列</button>
+      <div style="display: flex; gap: 10px; margin-top: 14px;">
+        <button type="button" class="action-btn" style="flex: 1;" onclick="closeModal('vocab-scan-modal')">取消</button>
+        <button type="button" class="action-btn" id="vocab-scan-confirm" style="flex: 2; background: var(--accent); color: #fff;" onclick="confirmScanImport()">確認匯入</button>
+      </div>
+    </div>
+  </div>
+
   <!-- Modal: 錯題本 -->
   <div id="wrongbook-modal" class="modal-overlay">
     <div class="modal-content" style="max-width: 560px; width: 90%;">
@@ -997,5 +1109,6 @@
   <script src="main.js"></script>
   <script src="vocab-manage.js"></script>
   <script src="vocab-quiz.js"></script>
+  <script src="vocab-scan.js"></script>
 </body>
 </html>

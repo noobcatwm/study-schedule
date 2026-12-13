@@ -172,32 +172,45 @@ function updateExamCountdown() {
     }
 }
 
-function renderCalendar() {
-    updateExamCountdown();
-    const grid = document.getElementById('calendar-grid');
-    grid.innerHTML = '';
+// 日曆往前、往後顯示到幾個月（相對本月的月份偏移）。滑到接近盡頭時自動接上更多，所以沒有上限。
+let calMonthStart = -1;
+let calMonthEnd = 11;
+const CAL_CHUNK = 6;   // 每次補幾個月
+
+// 多選模式的狀態（要放在最前面：renderCalendar 一開始就會用到）
+let selectMode = false;
+const selectedDates = new Set();    // 選取的日期（YYYY-MM-DD）
+let selectIncludeExams = false;     // 批量操作要不要包含重大考試
+
+function calendarContext() {
     const today = new Date();
     today.setHours(0,0,0,0);
-    const todayStr = formatDate(today);
-    const lazyPreview = getLazyPreview();   // 懶惰填充：今天之後七天預計填充的計畫
-    const heatOn = isHeatOn();              // 負荷熱度圖
-    
-    let startMonth = new Date(today.getFullYear(), today.getMonth() - 1, 1);
-    
-    for (let m = 0; m < 13; m++) {
-    let currentMonth = new Date(startMonth.getFullYear(), startMonth.getMonth() + m, 1);
+    return {
+        today: today,
+        todayStr: formatDate(today),
+        lazyPreview: getLazyPreview(),   // 懶惰填充：今天之後七天預計填充的計畫
+        heatOn: isHeatOn()               // 負荷熱度圖
+    };
+}
+
+// 產生 fromOffset ~ toOffset（含）這幾個月的月份標題與日期格子
+function buildCalendarMonths(fromOffset, toOffset, ctx) {
+    const frag = document.createDocumentFragment();
+    const { today, todayStr, lazyPreview, heatOn } = ctx;
+    for (let m = fromOffset; m <= toOffset; m++) {
+    let currentMonth = new Date(today.getFullYear(), today.getMonth() + m, 1);
     let year = currentMonth.getFullYear();
     let month = currentMonth.getMonth();
     
     const monthTitle = document.createElement('div');
     monthTitle.className = 'month-divider';
     monthTitle.innerText = `${year}年 ${month + 1}月`;
-    grid.appendChild(monthTitle);
+    frag.appendChild(monthTitle);
     
     let firstDayIndex = new Date(year, month, 1).getDay();
     let daysInMonth = new Date(year, month + 1, 0).getDate();
     
-    for (let i = 0; i < firstDayIndex; i++) grid.appendChild(document.createElement('div'));
+    for (let i = 0; i < firstDayIndex; i++) frag.appendChild(document.createElement('div'));
     
     for (let d = 1; d <= daysInMonth; d++) {
         let dateObj = new Date(year, month, d);
@@ -264,10 +277,258 @@ function renderCalendar() {
         }
 
         cell.innerHTML = `<div class="day-num">${d}</div><div class="dots-container">${dotsHtml}</div>${heatHtml}`;
-        cell.onclick = () => openDayModal(dateStr);
-        grid.appendChild(cell);
+        if (selectMode && selectedDates.has(dateStr)) cell.classList.add('selected');
+        cell.onclick = () => onCalendarCellClick(dateStr);
+        frag.appendChild(cell);
     }
     }
+    return frag;
+}
+
+function renderCalendar() {
+    updateExamCountdown();
+    const grid = document.getElementById('calendar-grid');
+    grid.innerHTML = '';
+    grid.appendChild(buildCalendarMonths(calMonthStart, calMonthEnd, calendarContext()));
+    updateSelectionBar();
+}
+
+// 無限捲動：接近最下面就往後補月份；接近最上面就往前補月份（補完要把捲動位置往下推，畫面才不會跳）
+function extendCalendarIfNeeded() {
+    const sc = document.getElementById('calendar-scroll');
+    const grid = document.getElementById('calendar-grid');
+    if (!sc || !grid || !sc.clientHeight) return;   // 日曆畫面隱藏時量不到高度
+
+    if (sc.scrollHeight - sc.scrollTop - sc.clientHeight < 800) {
+        const from = calMonthEnd + 1;
+        calMonthEnd += CAL_CHUNK;
+        grid.appendChild(buildCalendarMonths(from, calMonthEnd, calendarContext()));
+    }
+    if (sc.scrollTop < 400) {
+        const to = calMonthStart - 1;
+        calMonthStart -= CAL_CHUNK;
+        const frag = buildCalendarMonths(calMonthStart, to, calendarContext());
+        const h0 = sc.scrollHeight, t0 = sc.scrollTop;
+        grid.insertBefore(frag, grid.firstChild);
+        sc.scrollTop = t0 + (sc.scrollHeight - h0);
+    }
+}
+
+(function setupCalendarInfiniteScroll() {
+    const sc = document.getElementById('calendar-scroll');
+    if (!sc) return;
+    let ticking = false;
+    sc.addEventListener('scroll', () => {
+        if (ticking) return;
+        ticking = true;
+        requestAnimationFrame(() => { ticking = false; extendCalendarIfNeeded(); });
+    }, { passive: true });
+})();
+
+
+// ==========================================
+// 日曆多選（批量操作）
+//   點格子 = 選取 / 取消；長按後拖曳（滑鼠則直接拖曳）= 連續選取或取消；
+//   「含重大考試」決定考試任務要不要一起算；動作：標記完成、移動日期、刪除。
+// ==========================================
+let selSuppressClickUntil = 0;
+let selDrag = null;   // { mode: 'add' | 'remove', lastDate, x, y }
+let selLongPress = null;
+
+function getSelectedTasks() {
+    return tasks.filter(t => selectedDates.has(t.dueDate) && (selectIncludeExams || t.type !== 'exam'));
+}
+
+function updateSelectionBar() {
+    const bar = document.getElementById('select-bar');
+    const btn = document.getElementById('cal-select-btn');
+    const hint = document.getElementById('cal-select-hint');
+    if (!bar) return;
+    bar.classList.toggle('show', selectMode);
+    if (btn) btn.classList.toggle('on', selectMode);
+    if (hint) hint.textContent = selectMode ? '點選日期，或長按後拖曳連續選取' : '';
+    document.body.classList.toggle('select-mode', selectMode);
+    if (!selectMode) return;
+
+    const picked = getSelectedTasks();
+    const countEl = document.getElementById('sb-count');
+    if (countEl) countEl.textContent = `已選 ${selectedDates.size} 天・${picked.length} 個任務`;
+    const tgl = document.getElementById('sb-exam-tgl');
+    if (tgl) { tgl.classList.toggle('on', selectIncludeExams); tgl.setAttribute('aria-checked', selectIncludeExams ? 'true' : 'false'); }
+    ['sb-complete', 'sb-move', 'sb-delete'].forEach(id => {
+        const el = document.getElementById(id);
+        if (el) { el.disabled = picked.length === 0; el.style.opacity = picked.length === 0 ? '.4' : ''; }
+    });
+}
+
+function toggleCalendarSelectMode(force) {
+    selectMode = (typeof force === 'boolean') ? force : !selectMode;
+    if (!selectMode) selectedDates.clear();
+    document.querySelectorAll('#calendar-grid .day-cell.selected').forEach(c => { if (!selectMode) c.classList.remove('selected'); });
+    updateSelectionBar();
+}
+
+function clearCalendarSelection() {
+    selectedDates.clear();
+    document.querySelectorAll('#calendar-grid .day-cell.selected').forEach(c => c.classList.remove('selected'));
+    updateSelectionBar();
+}
+
+function toggleSelectExams() {
+    selectIncludeExams = !selectIncludeExams;
+    updateSelectionBar();
+}
+
+function setDateSelected(dateStr, on) {
+    if (on) selectedDates.add(dateStr); else selectedDates.delete(dateStr);
+    const cell = document.querySelector(`#calendar-grid .day-cell[data-date="${dateStr}"]`);
+    if (cell) cell.classList.toggle('selected', on);
+}
+
+function onCalendarCellClick(dateStr) {
+    if (!selectMode) return openDayModal(dateStr);
+    if (Date.now() < selSuppressClickUntil) return;   // 剛拖曳完，不要再當成點擊
+    setDateSelected(dateStr, !selectedDates.has(dateStr));
+    updateSelectionBar();
+}
+
+// ----- 拖曳連續選取 -----
+function calCellFromPoint(x, y) {
+    const el = document.elementFromPoint(x, y);
+    return el ? el.closest('#calendar-grid .day-cell') : null;
+}
+
+// 從上次碰到的日期到現在這格之間的所有格子都套用同樣的動作（手指滑太快也不會漏格）
+function selDragApply(cell) {
+    if (!selDrag || !cell) return;
+    const cells = Array.from(document.querySelectorAll('#calendar-grid .day-cell'));
+    const idx = cells.indexOf(cell);
+    if (idx < 0) return;
+    let last = cells.findIndex(c => c.dataset.date === selDrag.lastDate);
+    if (last < 0) last = idx;
+    const lo = Math.min(last, idx), hi = Math.max(last, idx);
+    for (let i = lo; i <= hi; i++) setDateSelected(cells[i].dataset.date, selDrag.mode === 'add');
+    selDrag.lastDate = cell.dataset.date;
+    updateSelectionBar();
+}
+
+function selDragStart(cell, x, y) {
+    if (!cell) return;
+    selDrag = { mode: selectedDates.has(cell.dataset.date) ? 'remove' : 'add', lastDate: cell.dataset.date, x: x, y: y };
+    selDragApply(cell);
+    selDragAutoScroll();
+}
+
+function selDragEnd() {
+    clearTimeout(selLongPress);
+    selLongPress = null;
+    if (selDrag) selSuppressClickUntil = Date.now() + 450;
+    selDrag = null;
+}
+
+// 拖到日曆上下緣時自動捲動，並持續套用到手指下方的格子
+function selDragAutoScroll() {
+    const sc = document.getElementById('calendar-scroll');
+    const tick = () => {
+        if (!selDrag || !sc) return;
+        const r = sc.getBoundingClientRect();
+        let dy = 0;
+        if (selDrag.y < r.top + 50) dy = -Math.ceil((r.top + 50 - selDrag.y) / 6);
+        else if (selDrag.y > r.bottom - 50) dy = Math.ceil((selDrag.y - (r.bottom - 50)) / 6);
+        if (dy) {
+            sc.scrollTop += dy;
+            selDragApply(calCellFromPoint(selDrag.x, selDrag.y));
+        }
+        requestAnimationFrame(tick);
+    };
+    requestAnimationFrame(tick);
+}
+
+(function setupCalendarSelection() {
+    const grid = document.getElementById('calendar-grid');
+    if (!grid) return;
+    let startX = 0, startY = 0;
+
+    // 觸控：長按約 0.3 秒才開始拖曳選取，之前移動超過一點點就當成一般捲動
+    grid.addEventListener('touchstart', (e) => {
+        if (!selectMode || e.touches.length !== 1) return;
+        const t = e.touches[0];
+        startX = t.clientX; startY = t.clientY;
+        const cell = calCellFromPoint(t.clientX, t.clientY);
+        clearTimeout(selLongPress);
+        selLongPress = setTimeout(() => { selLongPress = null; selDragStart(cell, startX, startY); }, 300);
+    }, { passive: true });
+
+    grid.addEventListener('touchmove', (e) => {
+        if (!selectMode) return;
+        const t = e.touches[0];
+        if (!selDrag) {
+            if (Math.abs(t.clientX - startX) > 10 || Math.abs(t.clientY - startY) > 10) { clearTimeout(selLongPress); selLongPress = null; }
+            return;
+        }
+        e.preventDefault();   // 拖曳選取中，不要讓畫面跟著捲動
+        selDrag.x = t.clientX; selDrag.y = t.clientY;
+        selDragApply(calCellFromPoint(t.clientX, t.clientY));
+    }, { passive: false });
+
+    grid.addEventListener('touchend', selDragEnd);
+    grid.addEventListener('touchcancel', selDragEnd);
+
+    // 滑鼠：按住格子後移到別格就開始連續選取
+    let mouseStartCell = null;
+    grid.addEventListener('mousedown', (e) => {
+        if (!selectMode || e.button !== 0) return;
+        mouseStartCell = e.target.closest('.day-cell');
+    });
+    grid.addEventListener('mousemove', (e) => {
+        if (!selectMode || !(e.buttons & 1) || !mouseStartCell) return;
+        const cell = e.target.closest('.day-cell');
+        if (!cell) return;
+        if (!selDrag) {
+            if (cell === mouseStartCell) return;
+            selDragStart(mouseStartCell, e.clientX, e.clientY);
+        }
+        selDrag.x = e.clientX; selDrag.y = e.clientY;
+        selDragApply(cell);
+    });
+    document.addEventListener('mouseup', () => { mouseStartCell = null; if (selDrag) selDragEnd(); });
+})();
+
+// ----- 批量動作 -----
+function selectedComplete() {
+    const picked = getSelectedTasks();
+    // 輔助記憶（背單字）的計畫要透過「開始」的流程完成，批量標記會略過
+    const targets = picked.filter(t => !t.enableVocab && !t.isCompleted);
+    const skippedVocab = picked.filter(t => t.enableVocab && !t.isCompleted).length;
+    if (targets.length === 0) {
+        return alert(skippedVocab > 0 ? `選到的未完成計畫都是背單字的計畫（${skippedVocab} 個），請從「開始」完成它們。` : '沒有需要標記完成的任務。');
+    }
+    targets.forEach(t => { t.isCompleted = true; });
+    clearCalendarSelection();
+    saveAndRefresh();
+    if (skippedVocab > 0) alert(`已標記 ${targets.length} 個任務完成；另有 ${skippedVocab} 個背單字的計畫已略過。`);
+}
+
+function selectedMove() {
+    const picked = getSelectedTasks();
+    if (picked.length === 0) return;
+    const input = prompt(`要把選取的 ${picked.length} 個任務移動幾天？\n正數往後、負數往前（例如 1、-2）`, '1');
+    if (input === null) return;
+    const n = parseInt(input, 10);
+    if (!Number.isFinite(n) || n === 0) return alert('請輸入不是 0 的整數。');
+    picked.forEach(t => { t.dueDate = addDaysStr(t.dueDate, n); });
+    clearCalendarSelection();
+    saveAndRefresh();
+}
+
+function selectedDelete() {
+    const picked = getSelectedTasks();
+    if (picked.length === 0) return;
+    if (!confirm(`確定要刪除選取的 ${picked.length} 個任務嗎？`)) return;
+    const ids = new Set(picked.map(t => t.id));
+    tasks = tasks.filter(t => !ids.has(t.id));
+    clearCalendarSelection();
+    saveAndRefresh();
 }
 
 // ---------- 使用說明（多頁） ----------
@@ -832,6 +1093,7 @@ function renderToday() {
 
 // 底部切換列：今天 / 日曆 / 單字
 function switchView(name) {
+    if (name !== 'calendar' && selectMode) toggleCalendarSelectMode(false);   // 離開日曆就結束多選
     currentView = name;
     const VIEWS = ['today', 'calendar', 'vocab', 'stats'];
     VIEWS.forEach(v => {
@@ -1459,9 +1721,6 @@ function convertLazyToNormal(s) {
 }
 
 function openToolsModal() {
-    const today = new Date();
-    document.getElementById('clear-month-input').value = `${today.getFullYear()}-${String(today.getMonth()+1).padStart(2,'0')}`;
-    
     const pmList = document.getElementById('periodic-manager-list');
     let groups = {};
     
@@ -1529,20 +1788,6 @@ function delayAllTasks() {
     });
     saveAndRefresh();
     alert("計畫已全數順延！好好休息。");
-}
-
-function clearSpecificMonth() {
-    const monthVal = document.getElementById('clear-month-input').value; 
-    if(!monthVal) return alert("請選擇月份");
-    if(!confirm(`確定要清除 [ ${monthVal} ] 的所有計畫嗎？(考試將被保留)`)) return;
-    
-    tasks = tasks.filter(t => {
-    if (t.dueDate.startsWith(monthVal) && t.type !== 'exam') return false;
-    return true;
-    });
-    saveAndRefresh();
-    alert(`${monthVal} 的計畫已清除！`);
-    openToolsModal();
 }
 
 function deletePeriodicGroup(groupId) {

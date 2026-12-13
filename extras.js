@@ -545,3 +545,24 @@ if ('serviceWorker' in navigator && /^https?:$/.test(location.protocol)) {
         navigator.serviceWorker.register('sw.js').catch(() => { /* 註冊失敗不影響使用 */ });
     });
 }
+
+// ==========================================
+// iOS 主畫面 App 的版面保險：
+// 從背景回來、旋轉、收起鍵盤之後，有時頁面會被推高幾十像素，底部露出一塊空白（懸空）。
+// body 已經用 position: fixed 釘滿螢幕，這裡再把可能被偷偷捲動的位置歸零。
+// ==========================================
+(function () {
+    const standalone = window.navigator.standalone === true
+        || (window.matchMedia && window.matchMedia('(display-mode: standalone)').matches);
+    if (standalone) document.documentElement.classList.add('standalone');
+
+    const reset = () => { if (window.scrollY || window.scrollX) window.scrollTo(0, 0); };
+    const resetSoon = () => { reset(); setTimeout(reset, 120); setTimeout(reset, 400); };
+    window.addEventListener('pageshow', resetSoon);
+    window.addEventListener('resize', resetSoon);
+    window.addEventListener('orientationchange', resetSoon);
+    document.addEventListener('visibilitychange', () => { if (!document.hidden) resetSoon(); });
+    document.addEventListener('focusout', () => setTimeout(reset, 80));
+    if (window.visualViewport) window.visualViewport.addEventListener('resize', resetSoon);
+    resetSoon();
+})();

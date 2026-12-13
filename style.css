@@ -53,8 +53,9 @@ body {
     margin: 0;
     display: flex;
     flex-direction: column;
-    height: 100vh;
-    height: 100dvh;   /* iOS 主畫面 App：用實際可視高度，頂端與底部不會被切到或多出一截 */
+    /* iOS 主畫面 App：不用 100vh / 100dvh 去猜高度（啟動時常算錯，底部會懸空），直接把 body 釘滿整個螢幕 */
+    position: fixed;
+    top: 0; right: 0; bottom: 0; left: 0;
     overflow: hidden;
     user-select: none;
     -webkit-user-select: none;
@@ -110,7 +111,7 @@ input, button, select, textarea, select option {
 .capacity-label { font-size: 0.7rem; color: var(--sub-text); margin-bottom: 2px; display: block; }
 .week-header span { font-size: 0.8rem; color: var(--sub-text); }
 
-.calendar-scroll { flex: 1; overflow-y: auto; padding: 10px; }
+.calendar-scroll { flex: 1; overflow-y: auto; padding: 10px; overflow-anchor: none; }   /* 往上補月份時由程式自己校正捲動位置 */
 .calendar-grid { display: grid; grid-template-columns: repeat(7, 1fr); gap: 5px; }
 .month-divider {
     grid-column: 1 / -1; font-size: 1.2rem; font-weight: bold;
@@ -159,7 +160,7 @@ input, button, select, textarea, select option {
 .modal-overlay.active { display: flex; }
 .modal-content {
     background: var(--card-bg); width: 100%; max-width: 500px; border-radius: 20px 20px 0 0;
-    padding: 20px; max-height: 85vh; overflow-y: auto; box-shadow: 0 -4px 15px rgba(0,0,0,0.5);
+    padding: 20px; max-height: 85vh; max-height: 85dvh; overflow-y: auto; box-shadow: 0 -4px 15px rgba(0,0,0,0.5);
 }
 .modal-header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 15px; }
 .modal-title { font-size: 1.3rem; font-weight: bold; }
@@ -330,7 +331,7 @@ body {
 /* 直排檢視：單字 | 意思 | 刪除鈕。欄寬與欄位標題列使用同一組 grid 定義，確保對齊 */
 .vocab-row {
   display: grid;
-  grid-template-columns: 30px minmax(0, 1fr) minmax(0, 1.4fr) 34px;
+  grid-template-columns: 30px minmax(0, 1fr) minmax(0, 1.4fr) 58px;
   gap: 6px;
   align-items: start;
 }
@@ -351,16 +352,6 @@ body {
   resize: none;
   overflow-y: hidden;
 }
-.vocab-row .vocab-del-btn {
-  width: 34px;
-  height: 34px;
-  flex-shrink: 0;
-  background: var(--exam-red);
-  color: #fff;
-  border: none;
-  border-radius: 6px;
-  cursor: pointer;
-}
 
 /* 橫排檢視 */
 .layout-stack .vocab-row {
@@ -379,20 +370,10 @@ body {
   width: 100%;
   padding: 8px;
 }
-.layout-stack .vocab-row .input-word {
-  padding-right: 50px; /* 留位置給右上角刪除鈕 */
-}
 .layout-stack .vocab-row textarea.input-note {
   min-height: 64px;
 }
-.layout-stack .vocab-row .vocab-del-btn {
-  position: absolute;
-  top: 36px;   /* 垂直置中於單字欄（上方多了一行編號） */
-  right: 14px;
-  width: 30px;
-  height: 30px;
-}
-
+.layout-stack 
 /* 刷單字卡片：讀音/補充中的換行照樣顯示 */
 #card-reading-text {
   white-space: pre-line;
@@ -440,20 +421,10 @@ body {
   cursor: pointer;
 }
 .vocab-meanings.single .vocab-meaning-del { display: none; } /* 只剩一個意思時不能刪 */
-.vocab-meaning-add {
-  padding: 4px 6px;
-  font-size: 0.85rem;
-  background: transparent;
-  color: var(--sub-text);
-  border: 1px dashed var(--border);
-  border-radius: 6px;
-  cursor: pointer;
-}
 
 /* 橫排檢視下的意思區 */
 .layout-stack .vocab-row .vocab-meanings { flex: none; width: 100%; }
 .layout-stack .vocab-row .vocab-meaning-item .vocab-field { flex: 1 1 auto; width: auto; padding: 8px; }
-.layout-stack .vocab-meaning-add { align-self: flex-start; padding: 4px 12px; }
 
 /* 刷單字卡片：多個意思分行顯示 */
 #card-meaning-text .meaning-line { margin: 2px 0; }
@@ -652,7 +623,6 @@ body {
 /* ==========================================
    三個主畫面（今天 / 日曆 / 單字）與底部切換列
    ========================================== */
-body { height: 100vh; height: 100dvh; }
 
 .views { flex: 1; min-height: 0; display: flex; flex-direction: column; }
 .view { display: none; flex: 1; min-height: 0; flex-direction: column; }
@@ -723,7 +693,7 @@ body, .header-area, .calendar-head, .bottom-nav, .today-card, .modal-content, .t
 .header-title { letter-spacing: .08em; }
 .month-divider, .section-title { color: var(--primary-ink); }
 .today .day-num, .nav-btn.active { color: var(--primary-ink); }
-.modal-overlay { background: rgba(20,22,24,.55); -webkit-backdrop-filter: blur(3px); backdrop-filter: blur(3px); }
+.modal-overlay { background: rgba(14,16,18,.66); }   /* 不用 backdrop-filter 模糊：iOS 主畫面 App 上會讓頂端一整塊糊掉 */
 .modal-content { border-radius: 24px 24px 0 0; box-shadow: var(--shadow); }
 .today-card { box-shadow: var(--shadow); box-shadow: 0 6px 20px rgba(0,0,0,.12); }
 .task-item { border-radius: 12px; }
@@ -847,6 +817,7 @@ body.no-anim *, body.no-anim *::before, body.no-anim *::after { animation: none 
 .task-group.open .task-group-body { display: flex; animation: itemIn .28s cubic-bezier(.2,.8,.3,1); }
 
 /* 關閉 Safari 連點兩下放大（保留一般點擊與捲動） */
+html { height: 100%; overflow: hidden; -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }
 html, body, button, input, select, textarea { touch-action: manipulation; }
 
 /* 單字編號：依列順序自動 1. 2. 3.（直排：獨立一欄；橫排：卡片最上方一行） */
@@ -860,7 +831,7 @@ html, body, button, input, select, textarea { touch-action: manipulation; }
 }
 .vocab-row-num::before { content: counter(vocab-n) "."; }
 .layout-stack .vocab-row .vocab-row-num {
-  display: block; height: 16px; line-height: 16px; padding: 0; text-align: left;
+  display: block; height: 26px; line-height: 26px; padding: 0; text-align: left;
 }
 
 /* 單字發音按鈕：貼在單字卡右上角，不跟著卡片翻面 */
@@ -1173,23 +1144,23 @@ html[data-font="large"]  { --fs-scale: 1.25; }
 .quiz-stage { height: calc(260px * var(--fs-scale, 1)); }
 
 /* 單字庫的學習模式：四個方塊（點一下切到下一檔；單字卡開啟時，其他三個變暗） */
-.mode-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
-.mode-tile { display: flex; flex-direction: column; align-items: flex-start; gap: 2px; padding: 8px 10px; border-radius: 10px; text-align: left; cursor: pointer;
+.mode-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
+.mode-tile { display: flex; flex-direction: row; align-items: center; gap: 6px; padding: 6px 10px; border-radius: 10px; text-align: left; cursor: pointer;
     background: transparent; color: var(--sub-text); border: 1px solid var(--border); transition: background .2s, border-color .2s, color .2s, opacity .2s, transform .15s; }
 .mode-tile:active { transform: scale(.97); }
-.mode-tile .mt-name { font-size: .78rem; opacity: .85; }
-.mode-tile .mt-level { font-size: 1.05rem; font-weight: bold; line-height: 1.2; }
-.mode-tile .mt-dots { display: flex; gap: 4px; margin-top: 3px; }
-.mode-tile .mt-dots i { width: 7px; height: 7px; border-radius: 50%; background: var(--border); transition: background .2s; }
+.mode-tile .mt-name { font-size: .8rem; opacity: .85; white-space: nowrap; }
+.mode-tile .mt-level { font-size: .95rem; font-weight: bold; line-height: 1.2; white-space: nowrap; }
+.mode-tile .mt-dots { display: flex; gap: 3px; margin-left: auto; }
+.mode-tile .mt-dots i { width: 6px; height: 6px; border-radius: 50%; background: var(--border); transition: background .2s; }
 .mode-tile .mt-dots i.on { background: var(--primary-ink); }
 .mode-tile.on { color: var(--primary-ink); border-color: var(--primary); background: color-mix(in srgb, var(--primary) 16%, transparent); }
 .mode-tile.dim { opacity: .35; pointer-events: none; }
 
-.lv-row { display: flex; align-items: center; gap: 8px; margin-top: 8px; }
+.lv-row { display: flex; align-items: center; gap: 8px; margin-top: 6px; }
 .lv-row > label { display: inline; margin: 0; flex: none; min-width: 3.6em; font-size: .85rem; white-space: nowrap; }
 
 /* 三個圓形開關放同一行 */
-.tgl-row { display: flex; gap: 8px; margin-top: 10px; }
+.tgl-row { display: flex; gap: 8px; margin-top: 8px; }
 .tgl-item { flex: 1; min-width: 0; display: flex; align-items: center; justify-content: space-between; gap: 4px; }
 .tgl-item > span { font-size: .78rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .tgl { flex: none; position: relative; width: 38px; height: 22px; padding: 0; border: 0; border-radius: 11px; background: var(--border); cursor: pointer; transition: background .2s; }
@@ -1205,3 +1176,66 @@ html[data-font="large"]  { --fs-scale: 1.25; }
 .action-btn.ic.delete-btn { color: var(--exam-red); }
 .ico { color: var(--primary-ink); }
 .ico svg { width: 1.15em; height: 1.15em; vertical-align: -0.25em; }
+
+/* 單字列最右邊的操作區：上移、新增意思、下移、刪除（圖示）。直排檢視是 2×2 的小格，橫排檢視是卡片右上角一排 */
+.vocab-actions { display: grid; grid-template-columns: 26px 26px; grid-auto-rows: 20px; gap: 2px; justify-content: end; }
+.vocab-act { display: flex; align-items: center; justify-content: center; padding: 0; border: 1px solid var(--border); border-radius: 5px; background: transparent; color: var(--primary-ink); cursor: pointer; }
+.vocab-act svg { width: 14px; height: 14px; display: block; }
+.vocab-act.act-del { color: var(--exam-red); }
+.layout-stack .vocab-row .vocab-actions { position: absolute; top: 6px; right: 8px; display: flex; gap: 4px; }
+.layout-stack .vocab-row .vocab-act { width: 30px; height: 26px; }
+.layout-stack .vocab-row .vocab-act.act-up { order: 1; }
+.layout-stack .vocab-row .vocab-act.act-down { order: 2; }
+.layout-stack .vocab-row .vocab-act.act-add { order: 3; }
+.layout-stack .vocab-row .vocab-act.act-del { order: 4; }
+
+/* 單字庫與單元的上下移動按鈕：兩顆疊在一起，高度和圖示按鈕一樣 */
+.mv-pair { display: flex; flex-direction: column; width: 30px; height: 34px; flex: none; }
+.mv-pair button { flex: 1; min-height: 0; padding: 0; display: flex; align-items: center; justify-content: center; border: 1px solid var(--border); background: transparent; color: var(--primary-ink); cursor: pointer; }
+.mv-pair button:first-child { border-radius: 6px 6px 0 0; }
+.mv-pair button:last-child { border-radius: 0 0 6px 6px; border-top: 0; }
+.mv-pair button svg { width: 13px; height: 13px; display: block; }
+.mv-pair button:disabled { opacity: .3; cursor: default; }
+
+/* iOS 主畫面 App：標題的霓虹光暈在狀態列旁會讓文字糊成一片，改成清晰的實色 */
+@media (display-mode: standalone) {
+    body[data-palette="morandi"] .header-title { text-shadow: none; }
+}
+
+/* 單字輸入欄：單字用的字體跟著該單字庫的字體設定（日本字體時用 Noto Sans JP） */
+[data-word-font="jp"] .vocab-row .input-word {
+    font-family: "AppApostropheSans", "Noto Sans JP", "Hiragino Sans", "Hiragino Kaku Gothic ProN", "Meiryo", sans-serif !important;
+}
+
+/* 日曆多選 */
+.cal-toolbar { display: flex; align-items: center; justify-content: flex-end; gap: 8px; padding: 4px 10px 0; min-height: 38px; background: var(--card-bg); }
+.cal-toolbar .cal-hint { flex: 1; font-size: .78rem; color: var(--sub-text); }
+.cal-toolbar .action-btn.ic { height: 30px; }
+.cal-toolbar .action-btn.ic.on { background: var(--primary); color: #fff; }
+.day-cell.selected { position: relative; background: color-mix(in srgb, var(--primary) 24%, var(--card-bg)) !important; border-color: var(--primary) !important; box-shadow: 0 0 0 1px var(--primary) inset; }
+.day-cell.selected::after { content: "✓"; position: absolute; top: 1px; right: 4px; font-size: .7rem; font-weight: bold; color: var(--primary-ink); }
+body.select-mode .calendar-grid { -webkit-touch-callout: none; }
+.select-bar { display: none; flex-direction: column; gap: 6px; padding: 8px 12px; background: var(--card-bg); border-top: 1px solid var(--border); }
+.select-bar.show { display: flex; }
+.select-bar .sb-row { display: flex; align-items: center; gap: 8px; font-size: .85rem; }
+.select-bar .action-btn.ic { height: 32px; min-width: 38px; }
+
+/* AI 拍照抓單字 */
+.scan-row { display: flex; gap: 8px; margin-bottom: 12px; }
+.scan-row .scan-main { flex: 1; display: inline-flex; align-items: center; justify-content: center; gap: 6px; border: 1px solid var(--primary); background: color-mix(in srgb, var(--primary) 14%, transparent); font-weight: bold; }
+.scan-row .ico svg { width: 1.2em; height: 1.2em; }
+.scan-row .action-btn.ic { height: auto; min-height: 36px; }
+.scan-spinner { width: 38px; height: 38px; margin: 0 auto; border-radius: 50%; border: 4px solid var(--border); border-top-color: var(--primary); animation: scanSpin .8s linear infinite; }
+@keyframes scanSpin { to { transform: rotate(360deg); } }
+.scan-list { max-height: 52vh; overflow-y: auto; display: flex; flex-direction: column; gap: 10px; padding-right: 2px; }
+.scan-card { border: 1px solid var(--border); border-radius: 10px; padding: 8px 10px 10px; background: var(--bg); }
+.scan-card-head { display: flex; align-items: center; gap: 8px; margin-bottom: 6px; }
+.scan-no { font-size: .78rem; color: var(--sub-text); min-width: 1.6em; }
+.scan-dup { font-size: .72rem; color: var(--warning-orange); border: 1px solid var(--warning-orange); border-radius: 8px; padding: 0 6px; }
+.scan-del { margin-left: auto; width: 30px; height: 26px; display: flex; align-items: center; justify-content: center; padding: 0; border: 1px solid var(--border); border-radius: 6px; background: transparent; color: var(--exam-red); cursor: pointer; }
+.scan-del svg { width: 14px; height: 14px; }
+.scan-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 6px 8px; }
+.scan-field { display: flex; flex-direction: column; gap: 2px; margin: 0; min-width: 0; }
+.scan-field > span { font-size: .72rem; color: var(--sub-text); }
+.scan-input { width: 100%; min-width: 0; padding: 6px 8px; border-radius: 6px; border: 1px solid var(--border); background: var(--card-bg); color: var(--text); font-size: 16px; font-family: inherit; }
+@media (max-width: 420px) { .scan-grid { grid-template-columns: 1fr; } }
