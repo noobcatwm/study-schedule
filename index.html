@@ -332,11 +332,12 @@
         <h4>拍照抓單字（AI 辨識）</h4>
         <ul>
           <li>輸入或編輯單字的視窗裡有「拍照抓單字」按鈕（旁邊的圖片圖示是從相簿選圖）。手機會直接開後置相機，電腦則是選擇圖片檔。</li>
-          <li><b>第一次使用</b>：按旁邊的設定圖示，貼上 Google Gemini API Key 並儲存（可在 Google AI Studio 免費建立）。Key 只存在這台裝置的瀏覽器，不會進備份檔，換裝置要重新貼。沒設定就按拍照，會先提醒你去設定。</li>
+          <li><b>第一次使用</b>：按旁邊的設定圖示（或到「進階工具」的「AI 拍照掃描單字」區塊），貼上 Google Gemini API Key 並儲存（可在 Google AI Studio 免費建立）。Key 只存在這台裝置的瀏覽器，不會進備份檔，換裝置要重新貼。沒設定就按拍照，會先提醒你去設定。</li>
           <li>圖片會先在手機上縮小（最長邊 1200px）再送給 Gemini 辨識，通常幾秒內完成。辨識期間會顯示「正在透過 AI 辨識單字中...」，按鈕會暫時鎖住。</li>
           <li><b>篩選規則</b>：如果單字旁邊有手寫的打勾、畫線、圈選或螢光筆標記，只會抓有標記的單字；整頁都沒有記號才抓全部單字。</li>
-          <li>AI 會整理出單字（原形小寫）、1～2 個意思、讀音（KK 音標），以及可選的「補充」。補充欄是簡短的搭配或用法，像是「afford to + V / afford a car」、「apply for (申請) / apply to (向...申請)」。設定裡有開關，關閉時補充欄一律留空。</li>
+          <li>AI 會整理出單字（原形小寫）、1～2 個意思、讀音（KK 音標），以及可選的「補充」。補充欄是 1～2 組核心的搭配詞（2～4 個字的英文搭配或固定介系詞結構）加簡短中文，像是「relieve stress (舒緩壓力)」、「apply for (申請)；apply to (向…申請)」，不會寫長例句，總長度在 25 個中文字以內。設定裡有開關，關閉時補充欄一律留空。</li>
           <li>辨識完會先跳出「確認匯入單字」視窗：每個單字都有單字、意思、讀音、補充四個欄位可以直接改，誤抓的按 ✕ 移除，漏抓的按「新增空白列」補上，已經在清單裡的單字會標示「已在清單中」。按「確認匯入」會把它們加進目前的單字清單，<b>最後還要按該視窗的「儲存」才會寫進單字庫</b>（和批次貼上一樣）。</li>
+          <li>預設使用 gemini-2.5-flash；如果 Google 回報找不到這個模型，會自動查詢這把 Key 能用的標準模型，依 gemini-2.5-flash、gemini-2.0-flash、gemini-2.0-flash-001、gemini-1.5-flash 的順序挑選（即時串流、語音、圖片、實驗版等不能辨識圖片文字的模型一律排除），並記住結果；換 Key 或清除 Key 時會重新偵測。</li>
           <li>失敗時會告訴你原因：Key 無效、網路中斷、用量超過限制、圖片中找不到單字、AI 回傳格式錯誤等。</li>
         </ul>
 
@@ -375,6 +376,14 @@
           <li><b>最大題數</b>：留空（或 0）是不限制。它只限制「1 部分」的題數（和單字卡的 1），2、3 檔不受影響；選擇題、聽寫、拼寫各自計算。例如設 20，選擇題 1 檔最多 20 題，聽寫 1 檔也最多 20 題。待複習單字任務不受最大題數限制。單字卡超過最大題數時，會隨機抽這麼多張。</li>
           <li><b>舊設定</b>：更新前選的學習模式會自動換算：選擇題 → 選擇題 3；拼寫 → 拼寫 3；混合 → 選擇題 3 ＋ 拼寫 3；聽寫 → 聽寫 2；單字卡 → 單字卡 1。</li>
           <li>「拼寫內容」（拼單字／拼讀音）與「拼寫難度」在有聽寫或拼寫時才會出現。</li>
+        </ul>
+
+        <h4>自由模式（一個單元一個單元往下接）</h4>
+        <ul>
+          <li>新增週期計畫時，「新增單元數」旁邊有一個「自由」開關。開啟後沒有固定的單元數：只會先建立「起始單元」一個，生成間隔與懶惰填充在這個模式下不適用（懶惰填充會被關掉）。</li>
+          <li>每個自由計畫「第一階段」的任務旁邊會多一顆 <span class="ico" data-icon="chevronsRight"></span> 延展按鈕。按下去會自動建立下一個單元的計畫（單元編號 +1，名稱、預估負荷、標籤顏色、輔助記憶設定都沿用；有開輔助記憶時會一併在單字庫新增下一個單元），第一次學習從今天開始排，之後照 1、3、7、14、30 天的複習。</li>
+          <li>下一個單元已經存在時，那一個單元的延展按鈕就不會再出現，不會重複建立。</li>
+          <li>在「進階工具」的週期計畫管理裡，自由計畫會標示「（自由）」，編輯時沒有生成間隔欄位，名稱、預估負荷與顏色照常可以改。</li>
         </ul>
 
         <h4>調整順序</h4>
@@ -567,6 +576,25 @@
         </div>
       </div>
 
+      <div class="section-title">AI 拍照掃描單字</div>
+      <div class="form-group" style="margin-bottom: 8px;">
+        <label>Google Gemini API Key</label>
+        <div style="display: flex; gap: 8px;">
+          <input type="password" id="tools-key-input" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="貼上 Google Gemini API Key（AIza 或 AQ. 開頭）" style="flex: 1; min-width: 0;">
+          <button type="button" class="action-btn ic" title="顯示／隱藏" aria-label="顯示或隱藏 Key" onclick="toggleScanKeyVisible('tools')"><span data-icon="eye"></span></button>
+        </div>
+        <div style="font-size: 0.78rem; opacity: 0.7; margin-top: 4px;"><span id="tools-key-status">尚未設定 API Key</span></div>
+        <div style="display: flex; gap: 8px; margin-top: 8px;">
+          <button type="button" class="action-btn" style="flex: 1; background: var(--accent); color: #fff;" onclick="saveScanKey('tools')">儲存</button>
+          <button type="button" class="action-btn delete-btn" style="flex: 1;" onclick="clearScanKey('tools')">清除</button>
+        </div>
+      </div>
+      <div class="opt-row">
+        <span>請 AI 產生「補充」欄</span>
+        <button type="button" id="tools-note-tgl" class="tgl" role="switch" aria-checked="true" onclick="toggleScanNote()"></button>
+      </div>
+      <div style="font-size: 0.75rem; opacity: 0.65; margin: 2px 0 6px;">補充欄放 1～2 組核心搭配詞並附中文（例如 relieve stress (舒緩壓力)），不寫長例句。Key 只存在這台裝置，不會進備份檔；到 Google AI Studio 可以免費建立。</div>
+
       <div class="section-title">全域操作</div>
       <div class="task-list">
         <button class="primary-btn tool-btn tool-export" style="margin-bottom: 5px;" onclick="exportData()">
@@ -661,10 +689,13 @@
             <input type="number" id="task-start-unit" value="1" min="1">
           </div>
           <div class="form-group" style="flex:1; margin-bottom: 0;">
-            <label>新增單元數</label>
+            <label style="display:flex; align-items:center; justify-content:space-between; gap:6px;">新增單元數
+              <span style="display:inline-flex; align-items:center; gap:6px; font-size:0.78rem; opacity:.85;">自由<button type="button" class="tgl" id="task-free-tgl" role="switch" aria-checked="false" title="自由模式" onclick="toggleFreeMode()"></button></span>
+            </label>
             <input type="number" id="task-units" value="5" min="1">
           </div>
         </div>
+        <div id="free-hint" class="hidden" style="font-size: 0.75rem; opacity: 0.7; margin: -2px 0 10px;">自由模式：只先建立起始單元，沒有固定的單元數。之後在每個單元「第一階段」的計畫旁按「延展」按鈕，才會自動建立下一個單元的計畫。</div>
         <div class="form-group" id="periodic-interval-box">
           <label>生成間隔 (天)</label>
           <input type="number" id="task-interval" value="2" min="0" step="any">
@@ -672,7 +703,7 @@
         </div>
         <div class="form-group" id="periodic-lazy-box" style="margin-top: 15px; padding-top: 10px; border-top: 1px dashed var(--border, #ccc);">
           <label style="display:flex; align-items:center; gap:8px; cursor:pointer;">
-            <input type="checkbox" id="enable-lazy"> 懶惰填充（每天才排當天的計畫）
+            <input type="checkbox" id="enable-lazy" onchange="syncFreeUI()"> 懶惰填充（每天才排當天的計畫）
           </label>
           <div style="font-size: 0.75rem; opacity: 0.6; margin-top: 4px;">只排當天的計畫，其餘先保留，之後每天依負荷力逐步放出；負荷不夠就順延。接下來七天預計填充的計畫會以虛線框顯示。</div>
         </div>
@@ -745,7 +776,7 @@
     <div class="scan-row" style="margin-top: -7px;">
       <button type="button" class="action-btn scan-btn scan-main" onclick="startVocabScan('vocab-input-rows-container', 'camera')"><span class="ico" data-icon="camera"></span> 拍照抓單字</button>
       <button type="button" class="action-btn ic scan-btn" title="從相簿選圖" aria-label="從相簿選圖" onclick="startVocabScan('vocab-input-rows-container', 'gallery')"><span data-icon="image"></span></button>
-      <button type="button" class="action-btn ic" title="AI 掃描設定（API Key）" aria-label="AI 掃描設定" onclick="openScanSettings()"><span data-icon="sliders"></span></button>
+      <button type="button" class="action-btn" title="API 設定（Gemini API Key）" aria-label="API 設定" style="display:inline-flex; align-items:center; gap:4px; white-space:nowrap;" onclick="openScanSettings()"><span class="ico" data-icon="settings"></span> API 設定</button>
     </div>
 
     <div style="display: flex; gap: 10px; justify-content: flex-end;">
@@ -992,7 +1023,7 @@
       <div class="scan-row" style="margin-bottom: 10px; margin-top: -2px;">
         <button type="button" class="action-btn scan-btn scan-main" onclick="startVocabScan('vocab-rows-container', 'camera')"><span class="ico" data-icon="camera"></span> 拍照抓單字</button>
         <button type="button" class="action-btn ic scan-btn" title="從相簿選圖" aria-label="從相簿選圖" onclick="startVocabScan('vocab-rows-container', 'gallery')"><span data-icon="image"></span></button>
-        <button type="button" class="action-btn ic" title="AI 掃描設定（API Key）" aria-label="AI 掃描設定" onclick="openScanSettings()"><span data-icon="sliders"></span></button>
+        <button type="button" class="action-btn" title="API 設定（Gemini API Key）" aria-label="API 設定" style="display:inline-flex; align-items:center; gap:4px; white-space:nowrap;" onclick="openScanSettings()"><span class="ico" data-icon="settings"></span> API 設定</button>
     </div>
 
       <div style="display: flex; gap: 10px;">
@@ -1039,23 +1070,24 @@
       <div class="form-group">
         <label>Google Gemini API Key</label>
         <div style="display: flex; gap: 8px;">
-          <input type="password" id="scan-key-input" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="貼上 AIza 開頭的 Key" style="flex: 1; min-width: 0;">
+          <input type="password" id="scan-key-input" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="貼上 Google Gemini API Key（AIza 或 AQ. 開頭）" style="flex: 1; min-width: 0;">
           <button type="button" class="action-btn ic" title="顯示／隱藏" aria-label="顯示或隱藏 Key" onclick="toggleScanKeyVisible()"><span data-icon="eye"></span></button>
         </div>
-        <div id="scan-key-status" style="font-size: 0.78rem; opacity: 0.7; margin-top: 4px;"></div>
+        <div style="font-size: 0.78rem; opacity: 0.7; margin-top: 4px;"><span id="scan-key-status">尚未設定 API Key</span></div>
         <div style="display: flex; gap: 8px; margin-top: 8px;">
           <button type="button" class="action-btn" style="flex: 1; background: var(--accent); color: #fff;" onclick="saveScanKey()">儲存</button>
           <button type="button" class="action-btn delete-btn" style="flex: 1;" onclick="clearScanKey()">清除</button>
         </div>
       </div>
       <div class="tgl-item" style="margin: 14px 0 4px; gap: 10px;">
-        <span style="font-size: 0.95rem; white-space: normal;">請 AI 產生「補充」欄（精簡用法）</span>
+        <span style="font-size: 0.95rem; white-space: normal;">自動產生搭配詞（補充欄）</span>
         <button type="button" id="scan-note-tgl" class="tgl" role="switch" aria-checked="true" onclick="toggleScanNote()"></button>
       </div>
-      <div style="font-size: 0.75rem; opacity: 0.65; margin-bottom: 12px;">開啟時，補充欄會放簡短的搭配或用法，例如 afford to + V / afford a car。關閉則補充欄留空，辨識也會快一點、省一點用量。</div>
+      <div style="font-size: 0.75rem; opacity: 0.65; margin-bottom: 12px;">開啟時，補充欄會放 1～2 組核心搭配詞並附中文，例如 relieve stress (舒緩壓力)，不會寫長例句。關閉則補充欄留空，辨識也會快一點、省一點用量。</div>
       <div style="font-size: 0.75rem; opacity: 0.65; line-height: 1.6;">
         到 Google AI Studio（aistudio.google.com/apikey）登入後可以免費建立 Key。Key 只存在這台裝置的瀏覽器裡，辨識時直接傳給 Google，不會放進備份檔。請不要在別人也會用的裝置上儲存。
       </div>
+      <button type="button" class="action-btn" style="width: 100%; margin-top: 14px;" onclick="closeModal('vocab-scan-settings-modal')">關閉</button>
     </div>
   </div>
 
