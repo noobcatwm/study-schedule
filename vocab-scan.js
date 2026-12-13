@@ -2,18 +2,20 @@
 // vocab-scan.js：拍照（或選相簿圖片）辨識單字書，批次加入單字
 //
 // 流程：按「拍照抓單字」→ 前端把圖片縮到最長邊 1200px、JPEG 品質 0.8 → 轉成 Base64 →
-//   直接用 fetch 呼叫 Google Gemini REST API（gemini-2.5-flash，要求只回傳 JSON）→
+//   直接用 fetch 呼叫 Google Gemini REST API（自動匹配最新可用 Flash 模型，要求只回傳 JSON）→
 //   跳出「確認匯入單字」視窗，可逐欄修改、刪除誤抓的字、手動補空白列 →
 //   確認後把單字加進目前開著的「輸入單字 / 編輯單字」視窗的單字列（和「批次貼上」一樣，
 //   最後要按該視窗的「儲存」才會寫進單字庫）。
 //
 // 設定（都存在這台裝置的 localStorage，不會進備份檔，也不會傳到 Gemini 以外的地方）：
-//   gemini_api_key   Google Gemini API Key
-//   gemini_scan_note 要不要請 AI 產生「補充」欄（on | off，預設 on）
+//   gemini_api_key     Google Gemini API Key
+//   gemini_scan_note   要不要請 AI 產生「補充」欄（on | off，預設 on）
+//   gemini_scan_model  自動偵測並快取的可用模型名稱
 // ==========================================
 const DB_GEMINI_KEY = 'gemini_api_key';
 const DB_SCAN_NOTE = 'gemini_scan_note';
-const GEMINI_MODEL = 'gemini-2.5-flash';
+const DB_SCAN_MODEL = 'gemini_scan_model';
+const DEFAULT_GEMINI_MODEL = 'gemini-2.5-flash';
 const SCAN_MAX_SIDE = 1200;
 const SCAN_JPEG_QUALITY = 0.8;
 const SCAN_TIMEOUT_MS = 60000;
@@ -23,6 +25,10 @@ let scanBusy = false;
 
 function getGeminiKey() {
     return (localStorage.getItem(DB_GEMINI_KEY) || '').trim();
+}
+
+function getActiveGeminiModel() {
+    return (localStorage.getItem(DB_SCAN_MODEL) || DEFAULT_GEMINI_MODEL).trim();
 }
 
 function isScanNoteOn() {
@@ -55,8 +61,10 @@ function toggleScanKeyVisible() {
 function saveScanKey() {
     const key = document.getElementById('scan-key-input').value.trim();
     if (!key) return alert('請先貼上 API Key。');
-    if (!/^AIza[0-9A-Za-z_\-]{20,}$/.test(key) && !confirm('這個 Key 看起來不像 Google 的 API Key（通常以 AIza 開頭）。\n仍要儲存嗎？')) return;
+    // 同時支援傳統 AIza 開頭與新版 Google Cloud AQ. 開頭的金鑰
+    if (!/^(AIza|AQ\.)[0-9A-Za-z_\-\.]{15,}$/.test(key) && !confirm('這個 Key 看起來不像 Google 的 API Key（通常以 AIza 或 AQ. 開頭）。\n仍要儲存嗎？')) return;
     localStorage.setItem(DB_GEMINI_KEY, key);
+    localStorage.removeItem(DB_SCAN_MODEL); // 換新 Key 時清除舊的模型快取，重新偵測
     syncScanSettingsUI();
     alert('API Key 已儲存在這台裝置上。');
 }
@@ -65,6 +73,7 @@ function clearScanKey() {
     if (!getGeminiKey()) return;
     if (!confirm('確定要清除已儲存的 API Key 嗎？')) return;
     localStorage.removeItem(DB_GEMINI_KEY);
+    localStorage.removeItem(DB_SCAN_MODEL);
     document.getElementById('scan-key-input').value = '';
     syncScanSettingsUI();
 }
@@ -177,6 +186,44 @@ function buildScanPrompt(includeNote) {
     ].join('\n');
 }
 
+// 自動向 Google API 查詢這把 Key 目前可用的最新 Flash 視覺模型
+async function resolveAvailableGeminiModel(apiKey) {
+    const res = await fetch(`[https://generativelanguage.googleapis.com/v1beta/models?key=$](https://generativelanguage.googleapis.com/v1beta/models?key=$){encodeURIComponent(apiKey)}`);
+    if (!res.ok) return null;
+    const data = await res.json();
+    const models = (data && data.models) || [];
+    // 篩選出支援 generateContent 且屬於 gemini 的視覺/通用模型（排除純文字 embedding、imagen、veo 等）
+    const valid = models.filter(m =>
+        Array.isArray(m.supportedGenerationMethods) &&
+        m.supportedGenerationMethods.includes('generateContent') &&
+        /gemini/i.test(m.name) &&
+        !/embedding|aqa|imagen|veo|tts/i.test(m.name)
+    );
+    if (valid.length === 0) return null;
+
+    // 優先找最新版的 flash 模型，其次 pro 模型
+    const flashModels = valid.filter(m => /flash/i.test(m.name)).sort((a, b) => b.name.localeCompare(a.name));
+    const chosen = flashModels[0] || valid.sort((a, b) => b.name.localeCompare(a.name))[0];
+    const cleanName = chosen.name.replace(/^models\//, '');
+    localStorage.setItem(DB_SCAN_MODEL, cleanName);
+    return cleanName;
+}
+
+async function callGeminiEndpoint(apiKey, modelName, body) {
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), SCAN_TIMEOUT_MS);
+    try {
+        return await fetch(`[https://generativelanguage.googleapis.com/v1beta/models/$](https://generativelanguage.googleapis.com/v1beta/models/$){modelName}:generateContent?key=${encodeURIComponent(apiKey)}`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify(body),
+            signal: controller.signal
+        });
+    } finally {
+        clearTimeout(timer);
+    }
+}
+
 async function requestGeminiWords(base64Jpeg, includeNote) {
     const apiKey = getGeminiKey();
     if (!apiKey) throw new Error('NO_KEY');
@@ -205,23 +252,20 @@ async function requestGeminiWords(base64Jpeg, includeNote) {
                 }
             },
             temperature: 0.2,
-            maxOutputTokens: 8192,
-            thinkingConfig: { thinkingBudget: 0 }   // 這是單純的擷取工作，不需要推理，速度會快很多
+            maxOutputTokens: 8192
         }
     };
 
-    const controller = new AbortController();
-    const timer = setTimeout(() => controller.abort(), SCAN_TIMEOUT_MS);
-    let res;
-    try {
-        res = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${GEMINI_MODEL}:generateContent?key=${encodeURIComponent(apiKey)}`, {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify(body),
-            signal: controller.signal
-        });
-    } finally {
-        clearTimeout(timer);
+    let currentModel = getActiveGeminiModel();
+    let res = await callGeminiEndpoint(apiKey, currentModel, body);
+
+    // 如果遇到 404（模型改名或找不到），自動向 Google 查詢可用模型並重試一次
+    if (res.status === 404) {
+        const detectedModel = await resolveAvailableGeminiModel(apiKey);
+        if (detectedModel && detectedModel !== currentModel) {
+            currentModel = detectedModel;
+            res = await callGeminiEndpoint(apiKey, currentModel, body);
+        }
     }
 
     if (!res.ok) {
@@ -229,6 +273,7 @@ async function requestGeminiWords(base64Jpeg, includeNote) {
         try { message = ((await res.json()).error || {}).message || ''; } catch (e) { /* 不是 JSON */ }
         const err = new Error(message || `HTTP ${res.status}`);
         err.httpStatus = res.status;
+        err.modelUsed = currentModel;
         throw err;
     }
 
@@ -285,6 +330,7 @@ function normalizeScanList(list, includeNote) {
 function friendlyScanError(err) {
     const msg = String((err && err.message) || err || '');
     const status = err && err.httpStatus;
+    const modelName = (err && err.modelUsed) || getActiveGeminiModel();
     if (err && err.name === 'AbortError') return '等待 AI 回應逾時（超過 60 秒），請檢查網路後再試一次。';
     if (msg === 'NO_KEY') return '尚未設定 API Key，請到設定填寫。';
     if (msg === 'NO_WORDS') return '圖片中找不到任何單字。請對準單字書、拍清楚一點（光線充足、不要太斜）再試一次。';
@@ -294,7 +340,7 @@ function friendlyScanError(err) {
     if (status === 400 && /API key|API_KEY/i.test(msg)) return 'API Key 無效，請到設定重新貼上正確的 Key。';
     if (status === 400) return '請求格式被拒絕：' + msg;
     if (status === 401 || status === 403) return 'API Key 沒有權限使用這個服務（Key 無效、已停用，或所在地區不支援）。請到設定檢查。';
-    if (status === 404) return '找不到指定的 AI 模型（' + GEMINI_MODEL + '），可能已改名或停用。';
+    if (status === 404) return '找不到指定的 AI 模型（' + modelName + '），可能已改名或停用。';
     if (status === 429) return '用量或頻率超過限制（免費額度有每分鐘與每日上限），請稍等一下再試。';
     if (status >= 500) return 'Google 的服務暫時忙碌或出錯（' + status + '），請稍後再試。';
     if (err instanceof TypeError || /Failed to fetch|NetworkError|Load failed/i.test(msg)) return '網路連線失敗，請確認有連上網路後再試一次。';
