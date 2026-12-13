@@ -2,7 +2,7 @@
 // vocab-scan.js：拍照（或選相簿圖片）辨識單字書，批次加入單字
 //
 // 流程：按「拍照抓單字」→ 前端把圖片縮到最長邊 1200px、JPEG 品質 0.8 → 轉成 Base64 →
-//   直接用 fetch 呼叫 Google Gemini REST API（預設 gemini-2.5-flash；該模型找不到時，自動向 Google
+//   直接用 fetch 呼叫 Google Gemini REST API（預設 gemini-3.5-flash-lite；該模型找不到時，自動向 Google
 //   查詢這把 Key 可用的標準模型，依固定的穩定版順序挑選，要求只回傳 JSON）→
 //   跳出「確認匯入單字」視窗，可逐欄修改、刪除誤抓的字、手動補空白列 →
 //   確認後把單字加進目前開著的「輸入單字 / 編輯單字」視窗的單字列（和「批次貼上」一樣，
@@ -16,14 +16,13 @@
 const DB_GEMINI_KEY = 'gemini_api_key';
 const DB_SCAN_NOTE = 'gemini_scan_note';
 const DB_SCAN_MODEL = 'gemini_scan_model';
-const DEFAULT_GEMINI_MODEL = 'gemini-2.5-flash';
-// 自動偵測時固定從穩定版依序挑選
-const GEMINI_MODEL_PRIORITY = ['gemini-2.5-flash', 'gemini-2.0-flash', 'gemini-2.0-flash-001', 'gemini-1.5-flash'];
+const DEFAULT_GEMINI_MODEL = 'gemini-3.5-flash-lite';
+// 自動偵測時固定從最新穩定版依序挑選
+const GEMINI_MODEL_PRIORITY = ['gemini-3.5-flash-lite', 'gemini-3.5-flash', 'gemini-3-flash', 'gemini-2.5-flash'];
 // 這些模型不是用 POST :generateContent 的標準文字／多模態模型（即時串流、語音、圖片生成、實驗版…），
 // 呼叫會得到 405 / 400，一律排除
 const GEMINI_MODEL_EXCLUDE = /live|audio|tts|exp|thinking|image|embedding|imagen|veo|aqa/i;
-// 網址用拼接的方式組成：這個檔案如果經過聊天視窗或 Markdown 編輯器複製貼上，完整的網址字串
-// 可能被自動轉成 [網址](網址) 的連結格式，結果請求會變成打到自己網站（POST 靜態網站就會得到 HTTP 405）。
+// 網址用拼接的方式組成：避免經過聊天視窗或 Markdown 編輯器複製貼上時被自動轉成連結格式
 const GEMINI_API_BASE = ['https:', '', 'generativelanguage.googleapis.com', 'v1beta'].join('/');
 const SCAN_MAX_SIDE = 1200;
 const SCAN_JPEG_QUALITY = 0.8;
@@ -41,10 +40,10 @@ function isUsableGeminiModelName(name) {
     return /^gemini-[0-9a-z.\-]+$/i.test(name || '') && !GEMINI_MODEL_EXCLUDE.test(name);
 }
 
-// 目前要用的模型：快取裡存的如果是舊的或不合格的（例如 live、audio），自動清掉改用預設
+// 目前要用的模型：快取裡存的如果是舊的（例如 2.5-flash）或不合格的，自動清掉改用最新預設
 function getActiveGeminiModel() {
     const cached = (localStorage.getItem(DB_SCAN_MODEL) || '').trim();
-    if (cached && !isUsableGeminiModelName(cached)) {
+    if (cached && (!isUsableGeminiModelName(cached) || /^gemini-[12]\./i.test(cached))) {
         localStorage.removeItem(DB_SCAN_MODEL);
         return DEFAULT_GEMINI_MODEL;
     }
@@ -138,7 +137,6 @@ function onVocabScanFile(event) {
 }
 
 // 辨識中的遮罩：關閉時不播退場動畫、立刻移除。
-// （alert 會卡住整個頁面，退場動畫的計時器跑不完，遮罩就會一直蓋在錯誤訊息後面）
 function setScanBusy(busy) {
     scanBusy = busy;
     document.querySelectorAll('.scan-btn').forEach(b => { b.disabled = busy; b.style.opacity = busy ? '.5' : ''; });
@@ -241,7 +239,7 @@ function buildScanPrompt(includeNote) {
 // 向 Google 查詢這把 Key 目前能用的標準模型：
 //   只留支援 generateContent 的 gemini 模型，並嚴格排除 live / audio / tts / exp / thinking / image /
 //   embedding / imagen / veo 這類不是標準文字／多模態的模型；
-//   再依 GEMINI_MODEL_PRIORITY 的固定順序挑穩定版，都沒有時才退而求其次選名稱最新的 flash。
+//   再依 GEMINI_MODEL_PRIORITY 的固定順序挑最新穩定版，都沒有時才退而求其次選名稱最新的 flash。
 async function resolveAvailableGeminiModel(apiKey) {
     const res = await fetch(`${GEMINI_API_BASE}/models?pageSize=200&key=${encodeURIComponent(apiKey)}`);
     if (!res.ok) return null;
@@ -258,7 +256,7 @@ async function resolveAvailableGeminiModel(apiKey) {
     return chosen;
 }
 
-// thinkingBudget: 0 只有 2.5 系列的 flash 支援；其他模型帶這個欄位會被拒絕（HTTP 400）
+// thinkingBudget: 0 支援 2.5 與 3.x 的 flash 系列（lite 模型預設無深度思考，帶入前確認支援性）
 function buildGeminiBody(model, base64Jpeg, includeNote) {
     const generationConfig = {
         responseMimeType: 'application/json',
@@ -278,7 +276,9 @@ function buildGeminiBody(model, base64Jpeg, includeNote) {
         temperature: 0.2,
         maxOutputTokens: 8192
     };
-    if (/^gemini-2\.5-flash/i.test(model)) generationConfig.thinkingConfig = { thinkingBudget: 0 };   // 單純擷取，不需要推理，速度快很多
+    if (/^gemini-(2\.5|3(\.5)?)-flash$/i.test(model)) {
+        generationConfig.thinkingConfig = { thinkingBudget: 0 };
+    }
     return {
         contents: [{
             role: 'user',
