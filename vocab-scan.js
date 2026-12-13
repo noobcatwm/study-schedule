@@ -395,7 +395,7 @@ function friendlyScanError(err) {
     if (status === 400 && /API key|API_KEY/i.test(msg)) return 'API Key 無效，請到設定重新貼上正確的 Key。';
     if (status === 400) return '請求格式被拒絕：' + msg;
     if (status === 401 || status === 403) return 'API Key 沒有權限使用這個服務（Key 無效、已停用，或所在地區不支援）。請到設定檢查。';
-    if (status === 404 || status === 405) return '找不到可以使用的 AI 模型（試過 ' + modelName + '，伺服器回應 HTTP ' + status + '）。這把 Key 可能沒有開通 Gemini API，請到 Google AI Studio 確認後再試。';
+    if (status === 404 || status === 405) return 'HTTP ' + status + '（模型：' + modelName + '）：' + msg;
     if (status === 429) return '用量或頻率超過限制（免費額度有每分鐘與每日上限），請稍等一下再試。';
     if (status >= 500) return 'Google 的服務暫時忙碌或出錯（' + status + '），請稍後再試。';
     if (err instanceof TypeError || /Failed to fetch|NetworkError|Load failed/i.test(msg)) return '網路連線失敗，請確認有連上網路後再試一次。';
