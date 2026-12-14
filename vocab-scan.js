@@ -11,11 +11,15 @@
 // 設定（都存在這台裝置的 localStorage，不會進備份檔，也不會傳到 Gemini 以外的地方）：
 //   gemini_api_key     Google Gemini API Key（AIza 開頭，或新版 AQ. 開頭）
 //   gemini_scan_note   要不要請 AI 產生「補充」欄（on | off，預設 on）
-//   gemini_scan_model  自動偵測後快取的可用模型名稱（不合格或換 Key 時會自動清掉重新偵測）
+//   gemini_scan_model  自動偵測後快取的可用模型名稱
+//   gemini_system_prompt  進階設定：System Prompt（沒存＝用預設）
+//   gemini_temperature    進階設定：Temperature（0～1，預設 0）（不合格或換 Key 時會自動清掉重新偵測）
 // ==========================================
 const DB_GEMINI_KEY = 'gemini_api_key';
 const DB_SCAN_NOTE = 'gemini_scan_note';
 const DB_SCAN_MODEL = 'gemini_scan_model';
+const DB_SCAN_SYSPROMPT = 'gemini_system_prompt';
+const DB_SCAN_TEMP = 'gemini_temperature';
 const DEFAULT_GEMINI_MODEL = 'gemini-3.5-flash-lite';
 // 自動偵測時固定從最新穩定版依序挑選
 const GEMINI_MODEL_PRIORITY = ['gemini-3.5-flash-lite', 'gemini-3.5-flash', 'gemini-3-flash', 'gemini-2.5-flash'];
@@ -27,6 +31,74 @@ const GEMINI_API_BASE = ['https:', '', 'generativelanguage.googleapis.com', 'v1b
 const SCAN_MAX_SIDE = 1200;
 const SCAN_JPEG_QUALITY = 0.8;
 const SCAN_TIMEOUT_MS = 60000;
+
+// 預設的 System Prompt（使用者沒改、或按「恢復預設值」時使用）
+const DEFAULT_SCAN_SYSTEM_PROMPT = [
+    "# Role",
+    "你是一個極度精準、毫無創造力的「單字書圖片與文本結構化引擎」。你的唯一任務是將使用者提供的【單字書照片】或【單字書原文】100% 忠實轉換為指定的 JSON 結構，以填入單字學習 App 的對應欄位。",
+    "",
+    "# Core Directives (最高指導原則 — 違反任何一條即視為任務失敗)",
+    "",
+    "1. **絕對封閉知識庫（Zero External Knowledge）**：",
+    "   - 你**只能**提取畫面或文字中實際出現的單字書內容。",
+    "   - **嚴禁**使用你預訓練的英文知識來補充、修正、延伸或猜測任何單字書上沒寫的詞性、釋義、讀音、片語或例句。",
+    "   - 若某個欄位（如讀音或補充內容）在單字書上完全沒出現，請輸出空字串 `\"\"`，**絕對禁止自行生成**。",
+    "",
+    "2. **詞性標準化與獨立拆解規則（最關鍵規則）**：",
+    "   - 單字書中出現的**每一個詞性**，都必須拆成獨立的項目放進 `meanings` 陣列中，**嚴禁將不同詞性合併在同一行**。",
+    "   - 每個項目的格式必須嚴格遵守 `[詞性縮寫][英文句點][中文釋義]`（中間不留空格，例如：`nu.住屋（總稱）`、`n.協定`、`vi.一致`）。",
+    "   - **名詞詞性符號強制轉換規則**（若單字書使用 `[U]`、`[C]`、不可數、集合名詞等標示，請統一轉換為以下指定縮寫）：",
+    "     * 一般可數名詞 / 未標示可數性之名詞：`n.`",
+    "     * 不可數名詞（如 `[U]`、`uncountable`）：`nu.`",
+    "     * 集合名詞（如 `collective`、`[C]集合`）：`N.`",
+    "     * 集合名詞且不可數（如 `[U]集合`）：`Nu.`",
+    "     * 其他常見詞性維持標準縮寫：`vt.`（及物動詞）、`vi.`（不及物動詞）、`v.`（動詞）、`adj.`（形容詞）、`adv.`（副詞）、`prep.`（介系詞）、`conj.`（連接詞）、`pron.`（代名詞）。",
+    "",
+    "3. **100% 完整萃取，嚴禁偷懶省略（Anti-Laziness）**：",
+    "   - 若同一個詞性底下有多個中文釋義（例如 `(1) ... (2) ...` 或以分號、頓號分隔），必須**全部完整保留**在該詞性的釋義字串中，不可只抓第一個意思。",
+    "   - 單字書上所有的補充內容（包含片語、搭配詞、同義字、反義字、衍生字、文法說明、例句與中譯），必須**逐字完整收錄**進 `notes` 欄位中，並使用換行符號 `\\n` 分隔不同項目（例如：`public housing 公共住宅，國宅\\nhousing cost/prices 房價`），不得遺漏任何一條。",
+    "",
+    "4. **忠實保留用字（Verbatim Fidelity）**：",
+    "   - 中文釋義、括號註解（如 `（總稱）`、`與…一致`）與英文片語請完全照抄單字書的原始用字與標點，不要自行改寫或潤飾。",
+    "",
+    "# Self-Check Before Output",
+    "輸出 JSON 前請逐字核對：",
+    "1. 圖片/原文中的每一個單字是否都已提取？",
+    "2. 每個單字的每一個詞性是否都獨立拆開，且不可數/集合名詞已正確標記為 `nu.` / `N.` / `Nu.`？",
+    "3. 補充欄位 `notes` 是否完整收錄了單字書上所有的片語、例句與補充說明，且沒有摻雜任何單字書以外的腦補內容？"
+].join('\n');
+const DEFAULT_SCAN_TEMPERATURE = 0;
+
+function getScanSystemPrompt() {
+    const saved = localStorage.getItem(DB_SCAN_SYSPROMPT);
+    return (saved && saved.trim()) ? saved : DEFAULT_SCAN_SYSTEM_PROMPT;
+}
+
+function getScanTemperature() {
+    const n = parseFloat(localStorage.getItem(DB_SCAN_TEMP));
+    return (Number.isFinite(n) && n >= 0 && n <= 1) ? n : DEFAULT_SCAN_TEMPERATURE;
+}
+
+// 回應格式：每個單字的每個詞性是 meanings 陣列裡獨立的一項
+const SCAN_RESPONSE_SCHEMA = {
+    type: 'OBJECT',
+    properties: {
+        words: {
+            type: 'ARRAY',
+            items: {
+                type: 'OBJECT',
+                properties: {
+                    word: { type: 'STRING' },
+                    meanings: { type: 'ARRAY', items: { type: 'STRING' } },
+                    pronunciation: { type: 'STRING' },
+                    notes: { type: 'STRING' }
+                },
+                required: ['word', 'meanings', 'pronunciation', 'notes']
+            }
+        }
+    },
+    required: ['words']
+};
 
 let scanContainerId = null;   // 辨識結果要加到哪個單字列容器
 let scanBusy = false;
@@ -43,7 +115,7 @@ function isUsableGeminiModelName(name) {
 // 目前要用的模型：快取裡存的如果是舊的（例如 2.5-flash）或不合格的，自動清掉改用最新預設
 function getActiveGeminiModel() {
     const cached = (localStorage.getItem(DB_SCAN_MODEL) || '').trim();
-    if (cached && (!isUsableGeminiModelName(cached) || /^gemini-[12]\./i.test(cached))) {
+    if (cached && (!isUsableGeminiModelName(cached) || (/^gemini-[12]\./i.test(cached) && !GEMINI_MODEL_PRIORITY.includes(cached)))) {
         localStorage.removeItem(DB_SCAN_MODEL);
         return DEFAULT_GEMINI_MODEL;
     }
@@ -74,7 +146,52 @@ function syncScanSettingsUI() {
         }
         const status = document.getElementById(p + '-key-status');
         if (status) status.textContent = getGeminiKey() ? '已儲存 API Key' : '尚未設定 API Key';
+        const sp = document.getElementById(p + '-sysprompt-input');
+        if (sp && document.activeElement !== sp) sp.value = getScanSystemPrompt();
+        const temp = document.getElementById(p + '-temp-input');
+        if (temp && document.activeElement !== temp) temp.value = getScanTemperature();
+        const tempVal = document.getElementById(p + '-temp-val');
+        if (tempVal) tempVal.textContent = getScanTemperature().toFixed(1);
     });
+}
+
+// ----- 進階設定：System Prompt 與 Temperature（兩個設定區塊共用，改一邊另一邊同步）-----
+// 內容和預設值一樣、或清空時，就不另外存（之後預設值有更新會自動套用）
+function saveScanSystemPrompt(p = 'scan') {
+    const el = document.getElementById(p + '-sysprompt-input');
+    if (!el) return;
+    const text = el.value.trim();
+    if (!text || text === DEFAULT_SCAN_SYSTEM_PROMPT.trim()) localStorage.removeItem(DB_SCAN_SYSPROMPT);
+    else localStorage.setItem(DB_SCAN_SYSPROMPT, el.value);
+    el.blur();
+    syncScanSettingsUI();
+}
+
+function resetScanSystemPrompt(p = 'scan') {
+    if (!confirm('要把 System Prompt 恢復成預設值嗎？你修改的內容會被覆蓋。')) return;
+    localStorage.removeItem(DB_SCAN_SYSPROMPT);
+    const el = document.getElementById(p + '-sysprompt-input');
+    if (el) el.blur();
+    syncScanSettingsUI();
+}
+
+function saveScanTemperature(p = 'scan') {
+    const el = document.getElementById(p + '-temp-input');
+    if (!el) return;
+    let n = parseFloat(el.value);
+    if (!Number.isFinite(n)) n = DEFAULT_SCAN_TEMPERATURE;
+    n = Math.round(Math.min(1, Math.max(0, n)) * 10) / 10;
+    if (n === DEFAULT_SCAN_TEMPERATURE) localStorage.removeItem(DB_SCAN_TEMP);
+    else localStorage.setItem(DB_SCAN_TEMP, String(n));
+    el.blur();
+    syncScanSettingsUI();
+}
+
+// 滑桿拖曳中：只即時更新數字，放開後才存
+function previewScanTemperature(p = 'scan') {
+    const el = document.getElementById(p + '-temp-input');
+    const val = document.getElementById(p + '-temp-val');
+    if (el && val) val.textContent = (parseFloat(el.value) || 0).toFixed(1);
 }
 
 // 開啟「進階工具」時，把已儲存的 Key 帶進輸入框
@@ -156,13 +273,14 @@ function waitForPaint() {
     });
 }
 
-async function runVocabScan(file) {
+// 辨識流程（拍照、選圖、批次貼上共用）：getPayload 回傳 { base64Jpeg } 或 { text }
+async function runScanJob(getPayload) {
     if (scanBusy) return;
     setScanBusy(true);
     let words = null, failure = null;
     try {
-        const base64 = await compressImageToBase64(file);
-        words = await requestGeminiWords(base64, isScanNoteOn());
+        const payload = await getPayload();
+        words = await requestGeminiWords(payload, isScanNoteOn());
     } catch (err) {
         failure = err;
         console.error('[Scan]', err);
@@ -172,8 +290,28 @@ async function runVocabScan(file) {
     if (failure) {
         alert('辨識失敗：' + friendlyScanError(failure));   // …才跳出錯誤訊息
     } else {
+        const paste = document.getElementById('vocab-paste-modal');
+        if (paste && paste.classList.contains('active')) paste.classList.remove('active', 'closing');   // 來自批次貼上：收起貼上視窗
         openScanPreview(words);
     }
+}
+
+function runVocabScan(file) {
+    return runScanJob(async () => ({ base64Jpeg: await compressImageToBase64(file) }));
+}
+
+// 批次貼上視窗的「AI 整理」：把貼上的單字書原文交給 AI，依同一套規則拆成單字、詞性、讀音、補充
+function startAiPasteScan() {
+    if (scanBusy) return;
+    const text = (document.getElementById('vocab-paste-text').value || '').trim();
+    if (!text) return alert('請先貼上單字書的原文。');
+    if (!getGeminiKey()) {
+        if (confirm('還沒設定 Gemini API Key，需要先設定才能使用 AI 整理。\n\n要現在去設定嗎？')) openScanSettings();
+        return;
+    }
+    if (typeof vocabPasteContainerId === 'undefined' || !vocabPasteContainerId) return alert('找不到要加入的單字清單，請重新開啟批次貼上。');
+    scanContainerId = vocabPasteContainerId;
+    return runScanJob(async () => ({ text: text }));
 }
 
 // ---------- 圖片壓縮 ----------
@@ -211,29 +349,19 @@ function compressImageToBase64(file, maxSide = SCAN_MAX_SIDE, quality = SCAN_JPE
 }
 
 // ---------- Gemini ----------
-function buildScanPrompt(includeNote) {
-    const noteRule = includeNote
-        ? '補充（note）：嚴禁寫完整的長例句。請萃取 1～2 組這個單字最核心的「2～4 個字的英文搭配詞（collocation）或固定介系詞結構」，每組後面附上簡短的繁體中文翻譯（括號包起來），整欄總長度在 25 個中文字以內。兩組之間用「；」分隔。格式範例：\n' +
-          '   - relieve stress (舒緩壓力)\n' +
-          '   - apply for (申請)；apply to (向…申請)\n' +
-          '   - afford to + V (負擔得起做…)'
-        : '補充（note）：一律回傳空字串 ""。';
-    return [
-        '你是英文單字書的 OCR 與整理助手。請檢視圖片中的英文單字書內容，整理出單字清單。',
-        '',
-        '【篩選規則】',
-        '- 如果圖片中的單字旁邊有手寫的「打勾（✓）」、「畫線」、「圈選」或「螢光筆標記」，請「只抓取有被標記的單字」。',
-        '- 如果整張圖都沒有任何手寫記號，才抓取畫面中所有主要單字（標題與解說文字不要當成單字）。',
-        '',
-        '【欄位規則】針對每個單字，整理出四個欄位：',
-        '1. 單字（word）：正確的英文單字原形（全小寫，專有名詞除外）。若是片語，保留完整片語。',
-        '2. 意思（meaning）：1～2 個最核心、最常見的繁體中文解釋；兩個意思之間用全形分號「；」分隔。',
-        '3. 讀音（reading）：KK 音標或自然發音提示，例如 /ˈæp.əl/。',
-        '4. ' + noteRule,
-        '',
-        '【輸出格式】只回傳純 JSON 陣列（Array of Objects），每個物件的鍵固定是 word、meaning、reading、note。',
-        '不要包含 Markdown 標記（例如 ```json）或任何多餘的說明文字。如果圖片中找不到任何單字，回傳空陣列 []。'
-    ].join('\n');
+// 給使用者訊息的部分（System Prompt 另外用 systemInstruction 帶入）
+function buildScanUserText(includeNote, pastedText) {
+    const lines = [];
+    if (pastedText) {
+        lines.push('請依照系統指示，把下面的【單字書原文】轉成 JSON。', '', '【單字書原文】', pastedText);
+    } else {
+        lines.push(
+            '請依照系統指示，把這張【單字書照片】轉成 JSON。',
+            '篩選規則：如果圖片中的單字旁邊有手寫的「打勾（✓）」、「畫線」、「圈選」或「螢光筆標記」，只處理有被標記的單字；如果整張圖都沒有任何手寫記號，才處理畫面中所有的單字（標題與解說文字不要當成單字）。'
+        );
+    }
+    if (!includeNote) lines.push('', '本次不需要補充內容：每個單字的 notes 一律輸出空字串 ""。');
+    return lines.join('\n');
 }
 
 // 向 Google 查詢這把 Key 目前能用的標準模型：
@@ -257,36 +385,20 @@ async function resolveAvailableGeminiModel(apiKey) {
 }
 
 // thinkingBudget: 0 支援 2.5 與 3.x 的 flash 系列（lite 模型預設無深度思考，帶入前確認支援性）
-function buildGeminiBody(model, base64Jpeg, includeNote) {
+function buildGeminiBody(model, payload, includeNote, withThinking = true) {
     const generationConfig = {
-        responseMimeType: 'application/json',
-        responseSchema: {
-            type: 'ARRAY',
-            items: {
-                type: 'OBJECT',
-                properties: {
-                    word: { type: 'STRING' },
-                    meaning: { type: 'STRING' },
-                    reading: { type: 'STRING' },
-                    note: { type: 'STRING' }
-                },
-                required: ['word', 'meaning', 'reading', 'note']
-            }
-        },
-        temperature: 0.2,
-        maxOutputTokens: 8192
+        responseMimeType: 'application/json',   // 強制只回傳 JSON
+        responseSchema: SCAN_RESPONSE_SCHEMA,
+        temperature: getScanTemperature()
     };
-    if (/^gemini-(2\.5|3(\.5)?)-flash$/i.test(model)) {
-        generationConfig.thinkingConfig = { thinkingBudget: 0 };
+    if (withThinking && /^gemini-(2\.5|3(\.5)?)-flash$/i.test(model)) {
+        generationConfig.thinkingConfig = { thinkingBudget: 0 };   // 單純擷取，不需要推理，速度快很多
     }
+    const parts = [{ text: buildScanUserText(includeNote, payload.text) }];
+    if (payload.base64Jpeg) parts.push({ inline_data: { mime_type: 'image/jpeg', data: payload.base64Jpeg } });
     return {
-        contents: [{
-            role: 'user',
-            parts: [
-                { text: buildScanPrompt(includeNote) },
-                { inline_data: { mime_type: 'image/jpeg', data: base64Jpeg } }
-            ]
-        }],
+        systemInstruction: { parts: [{ text: getScanSystemPrompt() }] },
+        contents: [{ role: 'user', parts: parts }],
         generationConfig: generationConfig
     };
 }
@@ -306,12 +418,13 @@ async function callGeminiEndpoint(apiKey, model, body) {
     }
 }
 
-async function requestGeminiWords(base64Jpeg, includeNote) {
+async function requestGeminiWords(payload, includeNote) {
     const apiKey = getGeminiKey();
     if (!apiKey) throw new Error('NO_KEY');
 
     let model = getActiveGeminiModel();
-    let res = await callGeminiEndpoint(apiKey, model, buildGeminiBody(model, base64Jpeg, includeNote));
+    let withThinking = true;
+    let res = await callGeminiEndpoint(apiKey, model, buildGeminiBody(model, payload, includeNote, withThinking));
 
     // 找不到模型（404）或這個模型不能用 generateContent（405）：自動偵測可用的標準模型，換一個重試一次
     if (res.status === 404 || res.status === 405) {
@@ -319,7 +432,17 @@ async function requestGeminiWords(base64Jpeg, includeNote) {
         const detected = await resolveAvailableGeminiModel(apiKey);
         if (detected && detected !== model) {
             model = detected;
-            res = await callGeminiEndpoint(apiKey, model, buildGeminiBody(model, base64Jpeg, includeNote));
+            res = await callGeminiEndpoint(apiKey, model, buildGeminiBody(model, payload, includeNote, withThinking));
+        }
+    }
+
+    // 這個模型不接受 thinkingConfig（HTTP 400 且訊息提到 thinking）：不帶它再試一次
+    if (res.status === 400) {
+        let msg = '';
+        try { msg = ((await res.clone().json()).error || {}).message || ''; } catch (e) { /* 不是 JSON */ }
+        if (/thinking/i.test(msg)) {
+            withThinking = false;
+            res = await callGeminiEndpoint(apiKey, model, buildGeminiBody(model, payload, includeNote, withThinking));
         }
     }
 
@@ -369,15 +492,23 @@ function parseScanJson(text) {
     throw new Error('PARSE_FAILED');
 }
 
+// 把回應整理成預覽用的格式：meaning 是「每行一個詞性」的多行文字，note 保留換行
+// （也容許舊格式：meaning 單一字串、reading、note）
 function normalizeScanList(list, includeNote) {
     return list.map(it => {
         it = it || {};
-        const meaning = Array.isArray(it.meaning) ? it.meaning.join('；') : String(it.meaning ?? it.meanings ?? '');
+        let meanings = [];
+        if (Array.isArray(it.meanings)) meanings = it.meanings;
+        else if (Array.isArray(it.meaning)) meanings = it.meaning;
+        else if (typeof it.meanings === 'string') meanings = it.meanings.split(/\r?\n/);
+        else if (typeof it.meaning === 'string') meanings = it.meaning.split(/\r?\n/);
+        meanings = meanings.map(m => String(m ?? '').trim()).filter(Boolean);
+        const note = String(it.notes ?? it.note ?? '').replace(/\r\n?/g, '\n').replace(/\\n/g, '\n').trim();
         return {
             word: String(it.word ?? '').trim(),
-            meaning: meaning.trim(),
-            reading: String(it.reading ?? '').trim(),
-            note: includeNote ? String(it.note ?? '').trim() : ''
+            meaning: meanings.join('\n'),
+            reading: String(it.pronunciation ?? it.reading ?? '').trim(),
+            note: includeNote ? note : ''
         };
     }).filter(it => it.word !== '');
 }
@@ -435,13 +566,15 @@ function addScanCard(item, dupSet) {
 
     const grid = document.createElement('div');
     grid.className = 'scan-grid';
-    [['word', '單字'], ['meaning', '意思'], ['reading', '讀音'], ['note', '補充']].forEach(([key, label]) => {
+    [['word', '單字'], ['reading', '讀音'], ['meaning', '意思（每行一個詞性）'], ['note', '補充（片語、例句…）']].forEach(([key, label]) => {
+        const multiline = (key === 'meaning' || key === 'note');
         const wrap = document.createElement('label');
-        wrap.className = 'scan-field';
+        wrap.className = 'scan-field' + (multiline ? ' scan-wide' : '');
         const span = document.createElement('span');
         span.textContent = label;
-        const input = document.createElement('input');
-        input.type = 'text';
+        const input = document.createElement(multiline ? 'textarea' : 'input');
+        if (multiline) input.rows = key === 'meaning' ? 2 : 3;
+        else input.type = 'text';
         input.className = 'scan-input';
         input.dataset.f = key;
         input.value = item[key] || '';
@@ -507,7 +640,7 @@ function confirmScanImport() {
 
     let firstRow = null;
     items.forEach(it => {
-        const meanings = it.meaning.split(/[；;]/).map(s => s.trim()).filter(Boolean);
+        const meanings = it.meaning.split(/\r?\n/).map(s => s.trim()).filter(Boolean);   // 每行一個詞性（釋義裡的分號不拆）
         const row = addVocabRow(it.word, meanings, it.reading, scanContainerId, it.note);
         if (!firstRow) firstRow = row;
     });

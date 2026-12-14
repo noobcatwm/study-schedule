@@ -335,7 +335,9 @@
           <li><b>第一次使用</b>：按旁邊的設定圖示（或到「進階工具」的「AI 拍照掃描單字」區塊），貼上 Google Gemini API Key 並儲存（可在 Google AI Studio 免費建立）。Key 只存在這台裝置的瀏覽器，不會進備份檔，換裝置要重新貼。沒設定就按拍照，會先提醒你去設定。</li>
           <li>圖片會先在手機上縮小（最長邊 1200px）再送給 Gemini 辨識，通常幾秒內完成。辨識期間會顯示「正在透過 AI 辨識單字中...」，按鈕會暫時鎖住。</li>
           <li><b>篩選規則</b>：如果單字旁邊有手寫的打勾、畫線、圈選或螢光筆標記，只會抓有標記的單字；整頁都沒有記號才抓全部單字。</li>
-          <li>AI 會整理出單字（原形小寫）、1～2 個意思、讀音（KK 音標），以及可選的「補充」。補充欄是 1～2 組核心的搭配詞（2～4 個字的英文搭配或固定介系詞結構）加簡短中文，像是「relieve stress (舒緩壓力)」、「apply for (申請)；apply to (向…申請)」，不會寫長例句，總長度在 25 個中文字以內。設定裡有開關，關閉時補充欄一律留空。</li>
+          <li>AI 會嚴格依單字書上實際出現的內容整理：單字、讀音，以及「每個詞性各是獨立的一個意思」（格式如 n.協定、vi.一致；不可數名詞 nu.、集合名詞 N.、集合且不可數 Nu.），單字書上的片語、搭配詞、同義反義字、例句與中譯則逐字收進補充欄（用換行分隔）。書上沒寫的欄位會留空，AI 不會自己補。設定裡的「收錄補充內容」可以關掉，關掉時補充欄一律留空。</li>
+          <li><b>進階設定</b>（在拍照視窗旁的「API 設定」或「進階工具」裡，預設收合）：可以修改給 AI 的 System Prompt（有「恢復預設值」按鈕），以及 Temperature（0～1，預設 0；0 最忠實、每次結果最一致）。改完會自動儲存在這台裝置。</li>
+          <li><b>批次貼上也可以用 AI</b>：貼上單字書的原文後按「AI 整理」，會用同一套規則整理成單字、詞性、讀音與補充，並進入同一個「確認匯入單字」視窗。</li>
           <li>辨識完會先跳出「確認匯入單字」視窗：每個單字都有單字、意思、讀音、補充四個欄位可以直接改，誤抓的按 ✕ 移除，漏抓的按「新增空白列」補上，已經在清單裡的單字會標示「已在清單中」。按「確認匯入」會把它們加進目前的單字清單，<b>最後還要按該視窗的「儲存」才會寫進單字庫</b>（和批次貼上一樣）。</li>
           <li>預設使用 gemini-2.5-flash；如果 Google 回報找不到這個模型，會自動查詢這把 Key 能用的標準模型，依 gemini-2.5-flash、gemini-2.0-flash、gemini-2.0-flash-001、gemini-1.5-flash 的順序挑選（即時串流、語音、圖片、實驗版等不能辨識圖片文字的模型一律排除），並記住結果；換 Key 或清除 Key 時會重新偵測。</li>
           <li>失敗時會告訴你原因：Key 無效、網路中斷、用量超過限制、圖片中找不到單字、AI 回傳格式錯誤等。</li>
@@ -590,10 +592,26 @@
         </div>
       </div>
       <div class="opt-row">
-        <span>請 AI 產生「補充」欄</span>
+        <span>收錄補充內容（notes）</span>
         <button type="button" id="tools-note-tgl" class="tgl" role="switch" aria-checked="true" onclick="toggleScanNote()"></button>
       </div>
-      <div style="font-size: 0.75rem; opacity: 0.65; margin: 2px 0 6px;">補充欄放 1～2 組核心搭配詞並附中文（例如 relieve stress (舒緩壓力)），不寫長例句。Key 只存在這台裝置，不會進備份檔；到 Google AI Studio 可以免費建立。</div>
+      <div style="font-size: 0.75rem; opacity: 0.65; margin: 2px 0 6px;">補充欄會逐字收錄單字書上的片語、搭配詞與例句。Key 只存在這台裝置，不會進備份檔；到 Google AI Studio 可以免費建立。</div>
+      <details class="scan-adv" style="margin: 4px 0 12px;">
+        <summary>進階設定（Advanced Settings）</summary>
+        <div class="form-group" style="margin-top: 10px;">
+          <label for="tools-sysprompt-input">System Prompt（系統提示詞）</label>
+          <textarea id="tools-sysprompt-input" rows="10" spellcheck="false" onchange="saveScanSystemPrompt('tools')" style="width: 100%; box-sizing: border-box; padding: 8px; border-radius: 8px; border: 1px solid var(--border); background: var(--bg); color: var(--text); font-size: 0.8rem; line-height: 1.5; font-family: inherit;"></textarea>
+          <div style="display: flex; align-items: center; gap: 8px; margin-top: 6px;">
+            <span style="font-size: 0.75rem; opacity: 0.65; flex: 1;">改完離開輸入框就會自動儲存。</span>
+            <button type="button" class="action-btn" onclick="resetScanSystemPrompt('tools')">恢復預設值</button>
+          </div>
+        </div>
+        <div class="form-group" style="margin-bottom: 4px;">
+          <label for="tools-temp-input">Temperature（隨機性）<b id="tools-temp-val" style="margin-left: 6px;">0.0</b></label>
+          <input type="range" id="tools-temp-input" min="0" max="1" step="0.1" value="0" oninput="previewScanTemperature('tools')" onchange="saveScanTemperature('tools')" style="width: 100%;">
+          <div style="font-size: 0.75rem; opacity: 0.65;">0 最忠實、每次結果最一致（預設）；越接近 1 越有變化。擷取單字書內容建議維持 0。</div>
+        </div>
+      </details>
 
       <div class="section-title">全域操作</div>
       <div class="task-list">
@@ -1042,7 +1060,8 @@
       </div>
       <p style="font-size: 0.85rem; opacity: 0.75; margin: 8px 0;">
         每行一個單字，欄位用 Tab 或 | 分隔，順序為：單字 | 意思 | 讀音 | 補充。<br>
-        多個意思用「；」分隔。直接從 Excel / 試算表複製貼上也可以。
+        多個意思用「；」分隔。直接從 Excel / 試算表複製貼上也可以。<br>
+        如果貼的是單字書的原文（不是這種分欄格式），按「AI 整理」讓 AI 自動拆成單字、詞性、讀音與補充。
       </p>
       <textarea id="vocab-paste-text" rows="8" oninput="updateVocabPastePreview()"
         placeholder="apple | 蘋果；蘋果樹&#10;banana | 香蕉&#10;食べる | 吃 | たべる | 他動詞"
@@ -1050,6 +1069,7 @@
       <div id="vocab-paste-preview" style="font-size: 0.85rem; opacity: 0.75; margin: 8px 0 14px;"></div>
       <div style="display: flex; gap: 10px; justify-content: flex-end;">
         <button class="action-btn" onclick="closeModal('vocab-paste-modal')">取消</button>
+        <button class="action-btn scan-btn" onclick="startAiPasteScan()" style="border: 1px solid var(--primary);">AI 整理</button>
         <button class="action-btn" onclick="confirmVocabPaste()" style="background: var(--accent); color: #fff;">加入單字</button>
       </div>
     </div>
@@ -1080,10 +1100,26 @@
         </div>
       </div>
       <div class="tgl-item" style="margin: 14px 0 4px; gap: 10px;">
-        <span style="font-size: 0.95rem; white-space: normal;">自動產生搭配詞（補充欄）</span>
+        <span style="font-size: 0.95rem; white-space: normal;">收錄補充內容（notes）</span>
         <button type="button" id="scan-note-tgl" class="tgl" role="switch" aria-checked="true" onclick="toggleScanNote()"></button>
       </div>
-      <div style="font-size: 0.75rem; opacity: 0.65; margin-bottom: 12px;">開啟時，補充欄會放 1～2 組核心搭配詞並附中文，例如 relieve stress (舒緩壓力)，不會寫長例句。關閉則補充欄留空，辨識也會快一點、省一點用量。</div>
+      <div style="font-size: 0.75rem; opacity: 0.65; margin-bottom: 12px;">開啟時，單字書上的片語、搭配詞、例句等補充內容會逐字收進補充欄；關閉則補充欄一律留空。</div>
+      <details class="scan-adv" style="margin: 10px 0 12px;">
+        <summary>進階設定（Advanced Settings）</summary>
+        <div class="form-group" style="margin-top: 10px;">
+          <label for="scan-sysprompt-input">System Prompt（系統提示詞）</label>
+          <textarea id="scan-sysprompt-input" rows="10" spellcheck="false" onchange="saveScanSystemPrompt('scan')" style="width: 100%; box-sizing: border-box; padding: 8px; border-radius: 8px; border: 1px solid var(--border); background: var(--bg); color: var(--text); font-size: 0.8rem; line-height: 1.5; font-family: inherit;"></textarea>
+          <div style="display: flex; align-items: center; gap: 8px; margin-top: 6px;">
+            <span style="font-size: 0.75rem; opacity: 0.65; flex: 1;">改完離開輸入框就會自動儲存。</span>
+            <button type="button" class="action-btn" onclick="resetScanSystemPrompt('scan')">恢復預設值</button>
+          </div>
+        </div>
+        <div class="form-group" style="margin-bottom: 4px;">
+          <label for="scan-temp-input">Temperature（隨機性）<b id="scan-temp-val" style="margin-left: 6px;">0.0</b></label>
+          <input type="range" id="scan-temp-input" min="0" max="1" step="0.1" value="0" oninput="previewScanTemperature('scan')" onchange="saveScanTemperature('scan')" style="width: 100%;">
+          <div style="font-size: 0.75rem; opacity: 0.65;">0 最忠實、每次結果最一致（預設）；越接近 1 越有變化。擷取單字書內容建議維持 0。</div>
+        </div>
+      </details>
       <div style="font-size: 0.75rem; opacity: 0.65; line-height: 1.6;">
         到 Google AI Studio（aistudio.google.com/apikey）登入後可以免費建立 Key。Key 只存在這台裝置的瀏覽器裡，辨識時直接傳給 Google，不會放進備份檔。請不要在別人也會用的裝置上儲存。
       </div>
@@ -1107,7 +1143,7 @@
         <div class="modal-title">確認匯入單字</div>
         <button class="close-btn" onclick="closeModal('vocab-scan-modal')">X</button>
       </div>
-      <p style="font-size: 0.82rem; opacity: 0.7; margin: 4px 0 10px;">AI 的辨識可能有誤，請檢查並直接修改；誤抓的字按右上角 ✕ 移除，漏掉的字可以新增空白列。意思有兩個時用「；」分隔。</p>
+      <p style="font-size: 0.82rem; opacity: 0.7; margin: 4px 0 10px;">AI 的辨識可能有誤，請檢查並直接修改；誤抓的字按右上角 ✕ 移除，漏掉的字可以新增空白列。「意思」每一行是一個詞性（例如 n.協定），匯入後會變成各自獨立的意思欄。</p>
       <div id="vocab-scan-list" class="scan-list"></div>
       <button type="button" class="action-btn" style="width: 100%; margin-top: 8px; border: 1px dashed var(--border);" onclick="addBlankScanCard()">＋ 新增空白列</button>
       <div style="display: flex; gap: 10px; margin-top: 14px;">

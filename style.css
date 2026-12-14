@@ -1239,3 +1239,7 @@ body.select-mode .calendar-grid { -webkit-touch-callout: none; }
 .scan-field > span { font-size: .72rem; color: var(--sub-text); }
 .scan-input { width: 100%; min-width: 0; padding: 6px 8px; border-radius: 6px; border: 1px solid var(--border); background: var(--card-bg); color: var(--text); font-size: 16px; font-family: inherit; }
 @media (max-width: 420px) { .scan-grid { grid-template-columns: 1fr; } }
+.scan-wide { grid-column: 1 / -1; }
+textarea.scan-input { resize: vertical; line-height: 1.4; min-height: 44px; }
+.scan-adv { border: 1px solid var(--border); border-radius: 8px; padding: 8px 10px; }
+.scan-adv > summary { cursor: pointer; font-size: 0.9rem; }
