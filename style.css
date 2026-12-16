@@ -1243,3 +1243,28 @@ body.select-mode .calendar-grid { -webkit-touch-callout: none; }
 textarea.scan-input { resize: vertical; line-height: 1.4; min-height: 44px; }
 .scan-adv { border: 1px solid var(--border); border-radius: 8px; padding: 8px 10px; }
 .scan-adv > summary { cursor: pointer; font-size: 0.9rem; }
+
+/* 編輯／標記照片 */
+.scan-edit-box { max-width: 640px; width: 96%; display: flex; flex-direction: column; gap: 8px; padding: 12px; }
+.scan-edit-head { display: flex; align-items: center; gap: 6px; }
+.scan-edit-head .action-btn.ic { height: 34px; min-width: 36px; }
+.scan-edit-count { font-size: .9rem; min-width: 5.5em; text-align: center; }
+.scan-edit-thumbs { display: flex; gap: 6px; overflow-x: auto; min-height: 0; }
+.scan-edit-thumbs:empty { display: none; }
+.scan-thumb { flex: none; padding: 0; border: 2px solid var(--border); border-radius: 6px; background: #fff; line-height: 0; cursor: pointer; opacity: .6; }
+.scan-thumb.on { border-color: var(--primary); opacity: 1; }
+.scan-thumb canvas { display: block; max-width: 56px; max-height: 56px; border-radius: 4px; }
+.scan-edit-stage { display: flex; justify-content: center; align-items: center; background: #222; border-radius: 8px; padding: 4px; min-height: 120px; }
+#scan-edit-canvas { max-width: 100%; max-height: 46vh; max-height: 46dvh; touch-action: none; -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; background: #fff; }
+.scan-edit-hint { font-size: .75rem; color: var(--sub-text); text-align: center; min-height: 1.1em; }
+.scan-edit-tools { display: flex; gap: 4px; }
+.scan-edit-tools button { flex: 1; min-width: 0; display: flex; flex-direction: column; align-items: center; gap: 2px; padding: 6px 2px; border: 1px solid transparent; border-radius: 8px; background: transparent; color: var(--text); cursor: pointer; }
+.scan-edit-tools button svg { width: 20px; height: 20px; display: block; }
+.scan-edit-tools button i { font-style: normal; font-size: .68rem; white-space: nowrap; }
+.scan-edit-tools button.on { background: color-mix(in srgb, var(--primary) 18%, transparent); border-color: var(--primary); color: var(--primary-ink); }
+.scan-edit-tools button.danger { color: var(--exam-red); }
+.scan-edit-colors { display: flex; gap: 10px; justify-content: center; min-height: 28px; }
+.scan-swatch { width: 28px; height: 28px; border-radius: 50%; border: 2px solid var(--border); cursor: pointer; padding: 0; }
+.scan-swatch.on { border-color: var(--text); box-shadow: 0 0 0 2px var(--card-bg), 0 0 0 4px var(--primary); }
+.scan-edit-actions { display: flex; flex-direction: column; gap: 8px; }
+.scan-edit-actions .primary { width: 100%; background: var(--accent); color: #fff; padding: 11px 8px; font-weight: bold; }

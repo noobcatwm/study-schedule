@@ -566,3 +566,30 @@ if ('serviceWorker' in navigator && /^https?:$/.test(location.protocol)) {
     if (window.visualViewport) window.visualViewport.addEventListener('resize', resetSoon);
     resetSoon();
 })();
+
+// ==========================================
+// iOS 主畫面 App 的狀態列樣式（apple-mobile-web-app-status-bar-style）
+//   black 深色不透明（預設）| default 淺色不透明 | translucent 透明（內容延伸到狀態列下面）
+// 透明時 iOS 會在畫面最上方加一層系統的模糊效果；不透明時頁面從狀態列下面開始，不會有那一層。
+// 這個設定 iOS 通常在啟動 App 時才讀，所以改完要完全關掉再開。
+// ==========================================
+const DB_STATUSBAR = 'statusBarStyle_V5';
+
+function getStatusBarStyle() {
+    const v = localStorage.getItem(DB_STATUSBAR);
+    return (v === 'default' || v === 'translucent') ? v : 'black';
+}
+
+function setStatusBarStyle(v) {
+    const style = (v === 'default' || v === 'translucent') ? v : 'black';
+    localStorage.setItem(DB_STATUSBAR, style);
+    const meta = document.querySelector('meta[name="apple-mobile-web-app-status-bar-style"]');
+    if (meta) meta.setAttribute('content', style === 'translucent' ? 'black-translucent' : style);
+    const sel = document.getElementById('statusbar-select');
+    if (sel) sel.value = style;
+}
+
+(function initStatusBarSelect() {
+    const sel = document.getElementById('statusbar-select');
+    if (sel) sel.value = getStatusBarStyle();
+})();

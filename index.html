@@ -15,7 +15,14 @@
   <link rel="manifest" href="manifest.webmanifest">
   <link rel="apple-touch-icon" href="apple-touch-icon.png">
   <link rel="icon" type="image/png" href="icon-192.png">
-  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black">
+  <script>
+    // iOS 主畫面 App 的狀態列樣式（進階工具 > 外觀 可改）：頁面一載入就先套用，預設「深色不透明」
+    try {
+      var __sb = localStorage.getItem('statusBarStyle_V5') || 'black';
+      document.querySelector('meta[name="apple-mobile-web-app-status-bar-style"]').setAttribute('content', __sb === 'translucent' ? 'black-translucent' : __sb);
+    } catch (e) { /* 讀不到就維持預設 */ }
+  </script>
   <link rel="stylesheet" href="style.css">
 </head>
 
@@ -152,6 +159,9 @@
         <h4>今天畫面的進度環與連續天數</h4>
         <div>「今天」畫面上方的圓環顯示今天已完成的計畫比例，旁邊有連續完成天數與今天未完成的負荷。連續天數的算法：有計畫的日子全部完成才算一天；沒有計畫的日子不會中斷也不會計數；今天還沒做完不算中斷，做完才 +1。打勾完成時會有光環與粒子；今天的計畫全部完成時更盛大（關閉「動畫效果」就不會出現）。</div>
         <div>最上方的標題列有「說明」、淺色／深色切換、「進階工具」；重大考試的倒數橫幅在每個畫面都會保留。</div>
+
+        <h4>主畫面 App 最上方模糊</h4>
+        <div>「加入主畫面」的 App 預設把狀態列設成不透明的深色，因為透明狀態列會讓 iOS 在畫面最上方（狀態列到標題之間）蓋一層系統的模糊效果。如果想要內容延伸到狀態列下面，到「進階工具」→「外觀」→「iOS 狀態列」改成「透明」；想要白底黑字就選「淺色」。改完要把 App 從多工畫面完全關掉再打開；如果完全沒有變化，把主畫面上的圖示刪掉，用 Safari 重新「加入主畫面」（iOS 會在加入時記住這個設定）。</div>
 
         <h4>建議的使用流程</h4>
         <ol>
@@ -333,7 +343,10 @@
         <ul>
           <li>輸入或編輯單字的視窗裡有「拍照抓單字」按鈕（旁邊的圖片圖示是從相簿選圖）。手機會直接開後置相機，電腦則是選擇圖片檔。</li>
           <li><b>第一次使用</b>：按旁邊的設定圖示（或到「進階工具」的「AI 拍照掃描單字」區塊），貼上 Google Gemini API Key 並儲存（可在 Google AI Studio 免費建立）。Key 只存在這台裝置的瀏覽器，不會進備份檔，換裝置要重新貼。沒設定就按拍照，會先提醒你去設定。</li>
-          <li>圖片會先在手機上縮小（最長邊 1200px）再送給 Gemini 辨識，通常幾秒內完成。辨識期間會顯示「正在透過 AI 辨識單字中...」，按鈕會暫時鎖住。</li>
+          <li><b>先標記再辨識</b>：選好照片後會先跳出「編輯標記照片」視窗，不會直接送出。相簿一次最多選 5 張，上方顯示「第 1/N 張」，可以按左右箭頭、點縮圖，或在標題列與縮圖列上左右滑動來切換；視窗裡也能再「新增」照片（拍照或相簿）、移除不要的那張。</li>
+          <li><b>標記工具</b>：螢光筆（黃、綠、粉，蓋在字上字還看得見）、畫筆（紅、藍，適合圈選）、打勾（點一下蓋一個勾）、橡皮擦（碰到哪一筆就擦掉那一筆）、裁切（拖曳選出要保留的範圍，可以去掉頁首頁尾）、復原（可連續復原，包含裁切）、清除（清掉這張照片上全部標記）。</li>
+          <li><b>兩種送出方式</b>：「完成標記，開始抓單字」會把你畫的圈選、劃記與打勾連同照片一起送出，AI 只提取有標記的單字（整頁都沒標記就處理整頁）；「跳過標記直接送出」不帶標記、解析整頁所有單字。多張照片會打包成同一個請求，結果合併成一份清單。</li>
+          <li>照片會先在手機上縮小（最長邊 1200px、JPEG 品質 0.8）再送給 Gemini 辨識，通常幾秒內完成。辨識期間會顯示「正在透過 AI 辨識單字中...」，按鈕會暫時鎖住。</li>
           <li><b>篩選規則</b>：如果單字旁邊有手寫的打勾、畫線、圈選或螢光筆標記，只會抓有標記的單字；整頁都沒有記號才抓全部單字。</li>
           <li>AI 會嚴格依單字書上實際出現的內容整理：單字、讀音，以及「每個詞性各是獨立的一個意思」（格式如 n.協定、vi.一致；不可數名詞 nu.、集合名詞 N.、集合且不可數 Nu.），單字書上的片語、搭配詞、同義反義字、例句與中譯則逐字收進補充欄（用換行分隔）。書上沒寫的欄位會留空，AI 不會自己補。設定裡的「收錄補充內容」可以關掉，關掉時補充欄一律留空。</li>
           <li><b>進階設定</b>（在拍照視窗旁的「API 設定」或「進階工具」裡，預設收合）：可以修改給 AI 的 System Prompt（有「恢復預設值」按鈕），以及 Temperature（0～1，預設 0；0 最忠實、每次結果最一致）。改完會自動儲存在這台裝置。</li>
@@ -576,6 +589,15 @@
           <span>深色時段</span>
           <span class="opt-ctl"><input type="time" id="dark-from" onchange="setThemeSchedule()"> 到 <input type="time" id="dark-to" onchange="setThemeSchedule()"></span>
         </div>
+        <div class="opt-row">
+          <span>iOS 狀態列</span>
+          <select id="statusbar-select" onchange="setStatusBarStyle(this.value)">
+            <option value="black">深色</option>
+            <option value="default">淺色</option>
+            <option value="translucent">透明</option>
+          </select>
+        </div>
+        <div id="statusbar-note" style="font-size: 0.75rem; opacity: 0.65; margin: -2px 0 8px;">只影響「加入主畫面」的 App。畫面最上方如果有一塊模糊，選「深色」或「淺色」（不透明）。改完要把 App 從多工畫面完全關掉再打開才會生效。</div>
       </div>
 
       <div class="section-title">AI 拍照掃描單字</div>
@@ -1078,7 +1100,7 @@
 
   <!-- AI 掃描單字：隱藏的選檔欄位（拍照用 capture 直接開後置相機；相簿用一般選檔） -->
   <input type="file" id="vocab-scan-file" accept="image/*" capture="environment" hidden onchange="onVocabScanFile(event)">
-  <input type="file" id="vocab-scan-file-gallery" accept="image/*" hidden onchange="onVocabScanFile(event)">
+  <input type="file" id="vocab-scan-file-gallery" accept="image/*" multiple hidden onchange="onVocabScanFile(event)">
 
   <!-- Modal: AI 掃描設定（API Key） -->
   <div id="vocab-scan-settings-modal" class="modal-overlay">
@@ -1124,6 +1146,42 @@
         到 Google AI Studio（aistudio.google.com/apikey）登入後可以免費建立 Key。Key 只存在這台裝置的瀏覽器裡，辨識時直接傳給 Google，不會放進備份檔。請不要在別人也會用的裝置上儲存。
       </div>
       <button type="button" class="action-btn" style="width: 100%; margin-top: 14px;" onclick="closeModal('vocab-scan-settings-modal')">關閉</button>
+    </div>
+  </div>
+
+
+  <!-- Modal: 編輯／標記照片（送出給 AI 之前） -->
+  <div id="scan-edit-modal" class="modal-overlay">
+    <div class="modal-content scan-edit-box">
+      <div class="scan-edit-head" id="scan-edit-head">
+        <button type="button" class="action-btn ic" title="上一張" aria-label="上一張" onclick="scanEditNav(-1)"><span data-icon="chevronLeft"></span></button>
+        <div class="scan-edit-count" id="scan-edit-count">第 1/1 張</div>
+        <button type="button" class="action-btn ic" title="下一張" aria-label="下一張" onclick="scanEditNav(1)"><span data-icon="chevronRight"></span></button>
+        <span style="flex: 1;"></span>
+        <button type="button" class="action-btn ic" title="拍照新增一張" aria-label="拍照新增一張" onclick="scanEditAdd('camera')"><span data-icon="camera"></span></button>
+        <button type="button" class="action-btn ic" title="從相簿新增（可多選）" aria-label="從相簿新增" onclick="scanEditAdd('gallery')"><span data-icon="image"></span></button>
+        <button type="button" class="action-btn ic delete-btn" title="移除這張" aria-label="移除這張" onclick="scanEditRemove()"><span data-icon="trash"></span></button>
+      </div>
+      <div class="scan-edit-thumbs" id="scan-edit-thumbs"></div>
+      <div class="scan-edit-stage"><canvas id="scan-edit-canvas"></canvas></div>
+      <div class="scan-edit-hint" id="scan-edit-hint"></div>
+      <div class="scan-edit-tools" id="scan-edit-tools">
+        <button type="button" onclick="scanEditUndo()"><span data-icon="undo"></span><i>復原</i></button>
+        <button type="button" data-tool="pen" onclick="setScanTool('pen')"><span data-icon="pencil"></span><i>畫筆</i></button>
+        <button type="button" data-tool="hl" onclick="setScanTool('hl')"><span data-icon="highlighter"></span><i>螢光筆</i></button>
+        <button type="button" data-tool="check" onclick="setScanTool('check')"><span data-icon="check"></span><i>打勾</i></button>
+        <button type="button" data-tool="eraser" onclick="setScanTool('eraser')"><span data-icon="eraser"></span><i>橡皮擦</i></button>
+        <button type="button" data-tool="crop" onclick="setScanTool('crop')"><span data-icon="crop"></span><i>裁切</i></button>
+        <button type="button" class="danger" onclick="scanEditClear()"><span data-icon="trash"></span><i>清除</i></button>
+      </div>
+      <div class="scan-edit-colors" id="scan-edit-colors"></div>
+      <div class="scan-edit-actions">
+        <button type="button" class="action-btn primary" onclick="finishScanEditor('marked')">完成標記，開始抓單字（只抓劃記處）</button>
+        <div style="display: flex; gap: 8px;">
+          <button type="button" class="action-btn" style="flex: 1;" onclick="closeScanEditor()">取消</button>
+          <button type="button" class="action-btn" style="flex: 2;" onclick="finishScanEditor('full')">跳過標記直接送出（解析整頁）</button>
+        </div>
+      </div>
     </div>
   </div>
 
@@ -1178,5 +1236,6 @@
   <script src="vocab-manage.js"></script>
   <script src="vocab-quiz.js"></script>
   <script src="vocab-scan.js"></script>
+  <script src="vocab-scan-edit.js"></script>
 </body>
 </html>

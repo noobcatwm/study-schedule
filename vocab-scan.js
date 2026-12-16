@@ -247,10 +247,13 @@ function startVocabScan(containerId, source) {
     input.click();
 }
 
+// 選好照片後不直接送出：先進「編輯／標記照片」視窗（vocab-scan-edit.js）。
+// 編輯視窗已經開著時（按了視窗裡的「新增照片」），就把照片加進去。
 function onVocabScanFile(event) {
-    const file = event.target.files && event.target.files[0];
-    if (!file) return;
-    runVocabScan(file);
+    const files = Array.from((event.target.files) || []);
+    if (files.length === 0) return;
+    if (typeof scanEdit !== 'undefined' && scanEdit && scanEdit.open) { addScanEditorFiles(files); return; }
+    openScanEditor(files);
 }
 
 // 辨識中的遮罩：關閉時不播退場動畫、立刻移除。
@@ -296,8 +299,9 @@ async function runScanJob(getPayload) {
     }
 }
 
+// 單張照片、不經過編輯視窗直接送出（整頁解析）
 function runVocabScan(file) {
-    return runScanJob(async () => ({ base64Jpeg: await compressImageToBase64(file) }));
+    return runScanJob(async () => ({ images: [await compressImageToBase64(file)], mode: 'full' }));
 }
 
 // 批次貼上視窗的「AI 整理」：把貼上的單字書原文交給 AI，依同一套規則拆成單字、詞性、讀音、補充
@@ -350,15 +354,20 @@ function compressImageToBase64(file, maxSide = SCAN_MAX_SIDE, quality = SCAN_JPE
 
 // ---------- Gemini ----------
 // 給使用者訊息的部分（System Prompt 另外用 systemInstruction 帶入）
-function buildScanUserText(includeNote, pastedText) {
+// mode: 'marked'（預設）= 只處理有手寫標記的單字｜'full' = 處理整頁所有單字、不依標記篩選
+function buildScanUserText(includeNote, pastedText, imageCount, mode) {
     const lines = [];
     if (pastedText) {
         lines.push('請依照系統指示，把下面的【單字書原文】轉成 JSON。', '', '【單字書原文】', pastedText);
     } else {
-        lines.push(
-            '請依照系統指示，把這張【單字書照片】轉成 JSON。',
-            '篩選規則：如果圖片中的單字旁邊有手寫的「打勾（✓）」、「畫線」、「圈選」或「螢光筆標記」，只處理有被標記的單字；如果整張圖都沒有任何手寫記號，才處理畫面中所有的單字（標題與解說文字不要當成單字）。'
-        );
+        const n = imageCount || 1;
+        lines.push('請嚴格依據以下提供的單字書圖片' + (n > 1 ? `（共 ${n} 張，依序為第 1～${n} 張）` : '') + '進行整理，並依照系統指示輸出 JSON。' +
+            (n > 1 ? '多張圖片的結果請合併成同一個 words 陣列，同一個單字不要重複。' : ''));
+        if (mode === 'full') {
+            lines.push('注意：請處理圖片中整頁所有的單字，不要依手寫記號篩選。請完整提取詞性、釋義與補充內容（標題與解說文字不要當成單字）。');
+        } else {
+            lines.push('注意：若圖片中有手寫圈選、螢光筆劃記或打勾標記，請「僅提取」被標記、圈選或打勾的單字；若整頁完全沒有任何標記，才處理整頁所有單字。請完整提取詞性、釋義與補充內容（標題與解說文字不要當成單字）。');
+        }
     }
     if (!includeNote) lines.push('', '本次不需要補充內容：每個單字的 notes 一律輸出空字串 ""。');
     return lines.join('\n');
@@ -394,8 +403,10 @@ function buildGeminiBody(model, payload, includeNote, withThinking = true) {
     if (withThinking && /^gemini-(2\.5|3(\.5)?)-flash$/i.test(model)) {
         generationConfig.thinkingConfig = { thinkingBudget: 0 };   // 單純擷取，不需要推理，速度快很多
     }
-    const parts = [{ text: buildScanUserText(includeNote, payload.text) }];
-    if (payload.base64Jpeg) parts.push({ inline_data: { mime_type: 'image/jpeg', data: payload.base64Jpeg } });
+    // 多張圖片打包成同一個請求：第一段是文字說明，後面每張圖一個 inline_data
+    const images = payload.images || (payload.base64Jpeg ? [payload.base64Jpeg] : []);
+    const parts = [{ text: buildScanUserText(includeNote, payload.text, images.length, payload.mode) }];
+    images.forEach(b64 => parts.push({ inline_data: { mime_type: 'image/jpeg', data: b64 } }));
     return {
         systemInstruction: { parts: [{ text: getScanSystemPrompt() }] },
         contents: [{ role: 'user', parts: parts }],
