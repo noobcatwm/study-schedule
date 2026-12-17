@@ -10,13 +10,13 @@
 //
 // 設定（都存在這台裝置的 localStorage，不會進備份檔，也不會傳到 Gemini 以外的地方）：
 //   gemini_api_key     Google Gemini API Key（AIza 開頭，或新版 AQ. 開頭）
-//   gemini_scan_note   要不要請 AI 產生「補充」欄（on | off，預設 on）
+//   gemini_prompt_presets  System Prompt 預設集（單字庫可指定用哪一個，存在單字庫的 scanPromptId）
 //   gemini_scan_model  自動偵測後快取的可用模型名稱
 //   gemini_system_prompt  進階設定：System Prompt（沒存＝用預設）
 //   gemini_temperature    進階設定：Temperature（0～1，預設 0）（不合格或換 Key 時會自動清掉重新偵測）
 // ==========================================
 const DB_GEMINI_KEY = 'gemini_api_key';
-const DB_SCAN_NOTE = 'gemini_scan_note';
+const DB_SCAN_PRESETS = 'gemini_prompt_presets';   // 提示詞預設集 [{ id, name, prompt }]
 const DB_SCAN_MODEL = 'gemini_scan_model';
 const DB_SCAN_SYSPROMPT = 'gemini_system_prompt';
 const DB_SCAN_TEMP = 'gemini_temperature';
@@ -69,7 +69,7 @@ const DEFAULT_SCAN_SYSTEM_PROMPT = [
 ].join('\n');
 const DEFAULT_SCAN_TEMPERATURE = 0;
 
-function getScanSystemPrompt() {
+function getGlobalScanPrompt() {
     const saved = localStorage.getItem(DB_SCAN_SYSPROMPT);
     return (saved && saved.trim()) ? saved : DEFAULT_SCAN_SYSTEM_PROMPT;
 }
@@ -122,8 +122,9 @@ function getActiveGeminiModel() {
     return cached || DEFAULT_GEMINI_MODEL;
 }
 
+// 補充內容一律收錄（原本的開關已移除）
 function isScanNoteOn() {
-    return localStorage.getItem(DB_SCAN_NOTE) !== 'off';
+    return true;
 }
 
 // ---------- 設定視窗 ----------
@@ -139,20 +140,125 @@ const SCAN_SETTING_PREFIXES = ['scan', 'tools'];
 
 function syncScanSettingsUI() {
     SCAN_SETTING_PREFIXES.forEach(p => {
-        const tgl = document.getElementById(p + '-note-tgl');
-        if (tgl) {
-            tgl.classList.toggle('on', isScanNoteOn());
-            tgl.setAttribute('aria-checked', isScanNoteOn() ? 'true' : 'false');
-        }
         const status = document.getElementById(p + '-key-status');
         if (status) status.textContent = getGeminiKey() ? '已儲存 API Key' : '尚未設定 API Key';
         const sp = document.getElementById(p + '-sysprompt-input');
-        if (sp && document.activeElement !== sp) sp.value = getScanSystemPrompt();
+        if (sp && document.activeElement !== sp) sp.value = getGlobalScanPrompt();
         const temp = document.getElementById(p + '-temp-input');
         if (temp && document.activeElement !== temp) temp.value = getScanTemperature();
         const tempVal = document.getElementById(p + '-temp-val');
         if (tempVal) tempVal.textContent = getScanTemperature().toFixed(1);
     });
+    renderScanPresetSelects();
+}
+
+// ----- System Prompt 預設集 -----
+function getScanPresets() {
+    try {
+        const a = JSON.parse(localStorage.getItem(DB_SCAN_PRESETS) || '[]');
+        return Array.isArray(a) ? a.filter(p => p && typeof p.id === 'string' && typeof p.name === 'string' && typeof p.prompt === 'string') : [];
+    } catch (e) { return []; }
+}
+
+function saveScanPresets(list) {
+    localStorage.setItem(DB_SCAN_PRESETS, JSON.stringify(list));
+}
+
+function renderScanPresetSelects() {
+    const list = getScanPresets();
+    SCAN_SETTING_PREFIXES.forEach(p => {
+        const sel = document.getElementById(p + '-preset-select');
+        if (!sel) return;
+        const cur = sel.value;
+        sel.innerHTML = '<option value="">— 選擇預設集 —</option>' + list.map(x => `<option value="${escapeHtml(x.id)}">${escapeHtml(x.name)}</option>`).join('');
+        sel.value = list.some(x => x.id === cur) ? cur : '';
+    });
+    renderGroupScanPresetSelect(vocabBanks.find(g => g.groupId === currentSelectedGroupId));
+}
+
+function setScanPresetSelection(id) {
+    SCAN_SETTING_PREFIXES.forEach(p => { const sel = document.getElementById(p + '-preset-select'); if (sel) sel.value = id; });
+}
+
+// 把輸入框目前的內容存成預設集（同名會覆蓋）
+function saveScanPreset(p = 'scan') {
+    const ta = document.getElementById(p + '-sysprompt-input');
+    if (!ta) return;
+    const text = ta.value.trim();
+    if (!text) return alert('提示詞是空的，無法儲存。');
+    const list = getScanPresets();
+    const sel = document.getElementById(p + '-preset-select');
+    const selected = list.find(x => x.id === (sel && sel.value));
+    const input = prompt('預設集名稱：', selected ? selected.name : '');
+    if (input === null) return;
+    const name = input.trim();
+    if (!name) return alert('請輸入預設集名稱。');
+    let id;
+    const dup = list.find(x => x.name === name);
+    if (dup) {
+        if (!confirm(`已經有「${name}」這個預設集，要覆蓋嗎？`)) return;
+        dup.prompt = ta.value;
+        id = dup.id;
+    } else {
+        id = 'sp_' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
+        list.push({ id: id, name: name, prompt: ta.value });
+    }
+    saveScanPresets(list);
+    renderScanPresetSelects();
+    setScanPresetSelection(id);
+}
+
+// 把預設集放進輸入框，成為全域的 System Prompt
+function loadScanPreset(p = 'scan') {
+    const sel = document.getElementById(p + '-preset-select');
+    const preset = getScanPresets().find(x => x.id === (sel && sel.value));
+    if (!preset) return alert('請先選擇一個預設集。');
+    if (!confirm(`要把「${preset.name}」載入成全域的 System Prompt 嗎？目前輸入框的內容會被取代。`)) return;
+    if (preset.prompt.trim() === DEFAULT_SCAN_SYSTEM_PROMPT.trim()) localStorage.removeItem(DB_SCAN_SYSPROMPT);
+    else localStorage.setItem(DB_SCAN_SYSPROMPT, preset.prompt);
+    syncScanSettingsUI();
+}
+
+function deleteScanPreset(p = 'scan') {
+    const sel = document.getElementById(p + '-preset-select');
+    const list = getScanPresets();
+    const preset = list.find(x => x.id === (sel && sel.value));
+    if (!preset) return alert('請先選擇一個預設集。');
+    const used = vocabBanks.filter(g => g.scanPromptId === preset.id).length;
+    if (!confirm(`確定要刪除預設集「${preset.name}」嗎？` + (used > 0 ? `\n有 ${used} 個單字庫指定了它，刪除後會改用全域提示詞。` : ''))) return;
+    saveScanPresets(list.filter(x => x.id !== preset.id));
+    if (used > 0) { vocabBanks.forEach(g => { if (g.scanPromptId === preset.id) delete g.scanPromptId; }); saveVocabBanks(); }
+    renderScanPresetSelects();
+}
+
+// 單字庫（主題）的提示詞：「檢視單元」畫面的下拉選單
+function renderGroupScanPresetSelect(group) {
+    const sel = document.getElementById('vocab-scan-preset-select');
+    if (!sel) return;
+    const list = getScanPresets();
+    sel.innerHTML = '<option value="">使用全域提示詞</option>' + list.map(x => `<option value="${escapeHtml(x.id)}">${escapeHtml(x.name)}</option>`).join('');
+    sel.value = (group && list.some(x => x.id === group.scanPromptId)) ? group.scanPromptId : '';
+}
+
+function changeVocabScanPreset() {
+    const group = vocabBanks.find(g => g.groupId === currentSelectedGroupId);
+    if (!group) return;
+    const id = document.getElementById('vocab-scan-preset-select').value;
+    if (id) group.scanPromptId = id; else delete group.scanPromptId;
+    saveVocabBanks();
+}
+
+// 這次掃描要用的 System Prompt：目前編輯的單元所屬的單字庫有指定預設集就用它，否則用全域的
+function getScanSystemPrompt() {
+    let unitId = null;
+    if (scanContainerId === 'vocab-input-rows-container') unitId = currentWorkingTask && currentWorkingTask.vocabBankId;
+    else if (scanContainerId === 'vocab-rows-container') unitId = currentWorkingBankId;
+    const group = unitId ? findGroupByUnitId(unitId) : null;
+    if (group && group.scanPromptId) {
+        const preset = getScanPresets().find(x => x.id === group.scanPromptId);
+        if (preset && preset.prompt.trim()) return preset.prompt;
+    }
+    return getGlobalScanPrompt();
 }
 
 // ----- 進階設定：System Prompt 與 Temperature（兩個設定區塊共用，改一邊另一邊同步）-----
@@ -224,11 +330,6 @@ function clearScanKey(p = 'scan') {
     localStorage.removeItem(DB_GEMINI_KEY);
     localStorage.removeItem(DB_SCAN_MODEL);
     SCAN_SETTING_PREFIXES.forEach(q => { const el = document.getElementById(q + '-key-input'); if (el) el.value = ''; });
-    syncScanSettingsUI();
-}
-
-function toggleScanNote() {
-    localStorage.setItem(DB_SCAN_NOTE, isScanNoteOn() ? 'off' : 'on');
     syncScanSettingsUI();
 }
 

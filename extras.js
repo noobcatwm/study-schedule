@@ -593,3 +593,107 @@ function setStatusBarStyle(v) {
     const sel = document.getElementById('statusbar-select');
     if (sel) sel.value = getStatusBarStyle();
 })();
+
+
+// ==========================================
+// 展開編輯：所有可以換行的輸入欄（textarea）右上角都有一顆「展開」按鈕，
+// 按下去是一個全螢幕的編輯畫面（只留最上方的標題列），欄位很長時可以滑動。
+// 用 MutationObserver 自動處理，之後動態新增的欄位（單字列、AI 辨識結果…）也會自動加上。
+// ==========================================
+let taFull = null;   // 目前開著的全螢幕編輯 { el, ta, orig, vv, fit }
+
+function taFieldTitle(ta) {
+    if (ta.getAttribute('aria-label')) return ta.getAttribute('aria-label');
+    const label = ta.closest('label');
+    if (label) {
+        const sp = label.querySelector('span');
+        if (sp && sp.textContent.trim()) return sp.textContent.trim();
+    }
+    if (ta.id) {
+        const l = document.querySelector(`label[for="${ta.id}"]`);
+        if (l) return l.childNodes[0] ? l.childNodes[0].textContent.trim() : l.textContent.trim();
+    }
+    return ta.placeholder ? ta.placeholder.split('\n')[0].slice(0, 20) : '編輯文字';
+}
+
+function enhanceTextarea(ta) {
+    if (!ta || ta.dataset.noExpand || ta.dataset.expandReady || !ta.parentNode) return;
+    ta.dataset.expandReady = '1';
+    const wrap = document.createElement('div');
+    wrap.className = 'ta-wrap';
+    ta.parentNode.insertBefore(wrap, ta);
+    wrap.appendChild(ta);
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.className = 'ta-expand';
+    btn.title = '展開編輯';
+    btn.setAttribute('aria-label', '展開編輯');
+    btn.innerHTML = iconSvg('expand');
+    btn.onclick = (e) => { e.preventDefault(); e.stopPropagation(); openTextareaFull(ta); };
+    wrap.appendChild(btn);
+}
+
+function openTextareaFull(orig) {
+    if (taFull) closeTextareaFull();
+    const header = document.querySelector('.header-area');
+    const top = header ? Math.round(header.getBoundingClientRect().bottom) : 0;
+
+    const el = document.createElement('div');
+    el.className = 'ta-full';
+    el.style.top = top + 'px';
+    el.innerHTML = `
+        <div class="ta-full-bar">
+            <span class="ta-full-title"></span>
+            <button type="button" class="action-btn" style="background: var(--accent); color: #fff;">完成</button>
+        </div>`;
+    el.querySelector('.ta-full-title').textContent = taFieldTitle(orig);
+    const ta = document.createElement('textarea');
+    ta.dataset.noExpand = '1';
+    ta.spellcheck = false;
+    ta.value = orig.value;
+    ta.placeholder = orig.placeholder || '';
+    el.appendChild(ta);
+    document.body.appendChild(el);
+
+    // 輸入時同步回原本的欄位（原欄位的即時預覽、自動增高都會跟著動）
+    ta.addEventListener('input', () => {
+        orig.value = ta.value;
+        orig.dispatchEvent(new Event('input', { bubbles: true }));
+    });
+    el.querySelector('button').onclick = closeTextareaFull;
+
+    // 手機鍵盤跳出時，編輯區高度跟著縮，底部不會被鍵盤蓋住
+    const vv = window.visualViewport;
+    const fit = () => {
+        const h = (vv ? vv.height : window.innerHeight) - top;
+        el.style.height = Math.max(160, h) + 'px';
+    };
+    fit();
+    if (vv) { vv.addEventListener('resize', fit); vv.addEventListener('scroll', fit); }
+
+    taFull = { el, ta, orig, vv, fit };
+    ta.focus({ preventScroll: true });
+    ta.setSelectionRange(ta.value.length, ta.value.length);
+}
+
+function closeTextareaFull() {
+    if (!taFull) return;
+    const { el, ta, orig, vv, fit } = taFull;
+    taFull = null;
+    orig.value = ta.value;
+    orig.dispatchEvent(new Event('input', { bubbles: true }));
+    orig.dispatchEvent(new Event('change', { bubbles: true }));   // 有綁 onchange 的欄位（例如 System Prompt）才會儲存
+    if (vv) { vv.removeEventListener('resize', fit); vv.removeEventListener('scroll', fit); }
+    ta.blur();
+    el.remove();
+}
+
+(function setupTextareaExpand() {
+    const scan = (node) => {
+        if (!node || node.nodeType !== 1) return;
+        if (node.tagName === 'TEXTAREA') enhanceTextarea(node);
+        if (node.querySelectorAll) node.querySelectorAll('textarea').forEach(enhanceTextarea);
+    };
+    scan(document.body);
+    new MutationObserver(ms => ms.forEach(m => m.addedNodes.forEach(scan))).observe(document.body, { childList: true, subtree: true });
+})();

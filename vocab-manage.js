@@ -154,6 +154,7 @@ function syncVocabModeControls(group) {
     setTgl('vocab-autoplay-btn', group && group.autoPlay);
     setTgl('vocab-readingfirst-btn', group && group.readingFirst);
     setTgl('vocab-unitplanlazy-btn', group && group.unitPlanLazy);
+    if (typeof renderGroupScanPresetSelect === 'function') renderGroupScanPresetSelect(group);
 }
 
 // 點方塊：切到下一檔，到最後一檔再點回「關」

@@ -1752,6 +1752,7 @@ function openToolsModal() {
                 <span style="font-size:0.8rem; color:var(--sub-text);">總進度: ${g.completed}/${g.total}</span>
             </div>
             <div style="font-size:0.8rem; color:var(--sub-text);">生成間隔：${getGroupIntervalText(gId)}${getGroupIntervalText(gId) === '未知' ? '' : ' 天'}</div>
+            ${renderSeriesUnitsHtml(gId)}
             <div style="display:flex; gap:10px; width:100%;">
                 ${iconBtn('pencil', '編輯', `openEditSeries('${gId}')`, { style: 'flex:1; border:1px solid var(--border);' })}
                 ${g.lazy
@@ -1935,6 +1936,7 @@ async function exportData() {
         lazySeries: lazySeries, // 懶惰填充中、還沒排入日曆的計畫
         vocabBanks_V5: vocabBanks, // 直接打包整個雙層單字庫
         wrongBook: getWrongBook(), // 錯題本
+        scanPromptPresets: getScanPresets(), // AI 提示詞預設集（不含 API Key）
         theme: localStorage.getItem(DB_THEME) || 'dark',
         palette: normalizePalette(localStorage.getItem(DB_PALETTE)),
         animations: localStorage.getItem(DB_ANIM) || 'on',
@@ -1992,6 +1994,8 @@ function importData(event) {
                 if (data.wrongBook && typeof data.wrongBook === 'object' && !Array.isArray(data.wrongBook)) {
                     saveWrongBook(data.wrongBook);
                 }
+
+                if (Array.isArray(data.scanPromptPresets)) saveScanPresets(data.scanPromptPresets.filter(p => p && typeof p.id === 'string' && typeof p.name === 'string' && typeof p.prompt === 'string'));
 
                 // 舊版備份的單字欄位（meaning）升級為 meanings
                 migrateWordShapes();
@@ -2301,3 +2305,131 @@ function bindProgressBar(textId, fillId) {
 
 // 說明頁的圖示對照表
 renderStaticIcons();
+
+
+// ============================================
+// 週期計畫：隨時新增或刪除單元（進階工具 > 週期計畫管理 > 單元清單）
+// ============================================
+const expandedSeriesUnits = new Set();
+
+function toggleSeriesUnitsOpen(groupId, open) {
+    if (open) expandedSeriesUnits.add(groupId); else expandedSeriesUnits.delete(groupId);
+}
+
+// 系列目前的單元：日曆上有計畫的單元，加上懶惰填充中還沒排入的單元
+function getSeriesUnits(groupId) {
+    const byTitle = new Map();
+    tasks.filter(t => t.type === 'periodic' && t.groupId === groupId).forEach(t => {
+        let u = byTitle.get(t.title);
+        if (!u) { u = { title: t.title, vocabBankId: null, first: t.dueDate }; byTitle.set(t.title, u); }
+        if (t.vocabBankId) u.vocabBankId = t.vocabBankId;
+        if (t.dueDate < u.first) u.first = t.dueDate;
+    });
+    const units = Array.from(byTitle.values()).sort((a, b) => a.first.localeCompare(b.first));
+    const s = lazySeries.find(x => x.groupId === groupId);
+    if (s) s.units.slice(s.next).forEach(u => {
+        if (!byTitle.has(u.title)) units.push({ title: u.title, vocabBankId: u.vocabBankId || null, first: '9999', lazy: true });
+    });
+    return units;
+}
+
+function renderSeriesUnitsHtml(groupId) {
+    const units = getSeriesUnits(groupId);
+    const rows = units.map((u, i) => `
+        <div style="display:flex; align-items:center; gap:8px; padding:4px 0; border-bottom:1px dashed var(--border);">
+            <span style="flex:1; min-width:0; overflow-wrap:anywhere; font-size:0.85rem;">${escapeHtml(u.title)}${u.lazy ? '（尚未排入）' : ''}</span>
+            ${iconBtn('trash', '刪除單元', `deleteSeriesUnit('${groupId}', ${i})`, { cls: 'delete-btn' })}
+        </div>`).join('');
+    return `<details class="scan-adv" style="width:100%;"${expandedSeriesUnits.has(groupId) ? ' open' : ''} ontoggle="toggleSeriesUnitsOpen('${groupId}', this.open)">
+        <summary>單元（${units.length}）</summary>
+        <div style="margin-top:8px;">${rows || '<div style="opacity:.6; font-size:.85rem;">沒有單元</div>'}
+            <button type="button" class="action-btn" style="width:100%; margin-top:8px; border:1px dashed var(--border);" onclick="addSeriesUnit('${groupId}')">＋ 新增單元</button>
+        </div>
+    </details>`;
+}
+
+function addSeriesUnit(groupId) {
+    const s = lazySeries.find(x => x.groupId === groupId);
+    const groupTasks = tasks.filter(t => t.type === 'periodic' && t.groupId === groupId);
+    const sample = s || groupTasks.find(t => !t.isCompleted) || groupTasks[0];
+    if (!sample) return;
+    const units = getSeriesUnits(groupId);
+    const groupName = sample.groupName || '';
+    const enableVocab = !!sample.enableVocab;
+
+    // 預設名稱：「前綴 + 最大編號 + 1」；單元名稱沒有編號就用單元數 + 1
+    let defTitle = `${groupName} ${units.length + 1}`;
+    let maxN = -1, prefix = '';
+    units.forEach(u => {
+        const mt = String(u.title).match(/^(.*?)(\d+)\s*$/);
+        if (mt && parseInt(mt[2], 10) > maxN) { maxN = parseInt(mt[2], 10); prefix = mt[1]; }
+    });
+    if (maxN >= 0) defTitle = prefix + (maxN + 1);
+
+    const input = prompt('新單元的名稱：', defTitle);
+    if (input === null) return;
+    const title = input.trim();
+    if (!title) return alert('請輸入單元名稱。');
+    if (units.some(u => u.title === title)) return alert('這個系列已經有同名的單元了。');
+
+    // 輔助記憶：沿用同名單字庫單元，沒有就建立（放在同系列的單字庫主題底下）
+    let vocabBankId = null;
+    if (enableVocab) {
+        const existing = findUnitByName(title);
+        if (existing) {
+            vocabBankId = existing.id;
+        } else {
+            const sib = units.find(u => u.vocabBankId);
+            const sibGroup = sib ? findGroupByUnitId(sib.vocabBankId) : null;
+            const sibUnit = sib ? doubleFind(sib.vocabBankId) : null;
+            vocabBankId = crypto.randomUUID ? crypto.randomUUID() : (Date.now().toString() + Math.random().toString());
+            vocabBanks = doublePush(vocabBanks, {
+                groupId: sibGroup ? sibGroup.groupId : groupId,
+                groupName: sibGroup ? sibGroup.groupName : groupName,
+                id: vocabBankId, name: title, words: [],
+                vocabFont: (sibUnit && sibUnit.vocabFont) || 'default'
+            });
+            saveVocabBanks();
+        }
+    }
+
+    let message;
+    if (s) {
+        s.units.push({ title: title, vocabBankId: vocabBankId });   // 懶惰填充：接在最後，之後依負荷逐步放出
+        message = `已新增單元「${title}」，會依每日負荷逐步排入。`;
+    } else {
+        const todayStr = formatDate(new Date());
+        const ss = {
+            groupId: groupId, groupName: groupName, color: sample.color, weight: sample.weight || 0,
+            enableVocab: enableVocab, interval: getGroupIntervalValue(groupId),
+            units: [{ title: title, vocabBankId: vocabBankId }]
+        };
+        const newTasks = [];
+        placeUnitChain(ss, newTasks, 0, 1, parseDateStr(todayStr));   // 從今天起找有空的日子，依 1、3、7、14、30 天排好
+        tasks = tasks.concat(newTasks);
+        message = `已新增單元「${title}」，第一次學習排在 ${newTasks[0].dueDate}，共 ${newTasks.length} 個階段。`;
+    }
+    saveAndRefresh();
+    openToolsModal();
+    alert(message);
+}
+
+function deleteSeriesUnit(groupId, idx) {
+    const u = getSeriesUnits(groupId)[idx];
+    if (!u) return;
+    if (!confirm(`確定要刪除單元「${u.title}」嗎？\n它在日曆上所有的計畫（含待複習單字任務）都會移除。單字庫不會被刪除。`)) return;
+    const reviewTitle = `待複習單字 (${u.title})`;
+    tasks = tasks.filter(t => !(t.groupId === groupId && ((t.type === 'periodic' && t.title === u.title) || (t.type === 'vocab_review' && t.title === reviewTitle))));
+
+    const s = lazySeries.find(x => x.groupId === groupId);
+    if (s) {
+        for (let i = s.units.length - 1; i >= 0; i--) {
+            if (s.units[i].title !== u.title) continue;
+            if (i >= s.next) s.units.splice(i, 1);                          // 還沒開始：直接拿掉
+            else s.pending = s.pending.filter(p => p.unitIdx !== i);         // 已開始：不再排後續階段（保留位置，索引才不會錯）
+        }
+        if (s.next >= s.units.length && s.pending.length === 0) lazySeries = lazySeries.filter(x => x !== s);
+    }
+    saveAndRefresh();
+    openToolsModal();
+}

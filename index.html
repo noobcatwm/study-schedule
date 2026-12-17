@@ -286,7 +286,7 @@
         <h4>順延、清除與系列管理（進階工具）</h4>
         <ul>
           <li><b>全體未完成計畫順延一天</b>：今天起所有未完成、非考試的計畫往後一天（懶惰填充中還沒排入的部分也一起），適合臨時要休息的日子。</li>
-          <li><b>週期計畫管理</b>：在進階工具最下方，可以編輯、切換填充方式，或直接刪除整個系列。</li>
+          <li><b>週期計畫管理</b>：在進階工具最下方，可以編輯、切換填充方式，或直接刪除整個系列；也可以展開「單元」清單隨時新增或刪除單元。</li>
         </ul>
       </div>
 
@@ -336,6 +336,7 @@
           <li>右上角可切換<b>直排檢視</b>（一個單字一行，只顯示單字與意思）與<b>橫排檢視</b>（四個欄位各一橫行）。要輸入讀音與補充請用橫排；直排時看不到這兩欄，但資料仍然保留。</li>
           <li>一字多義：按單字列最右邊的「＋」圖示新增多個意思，刷單字時會分行並加上編號。</li>
           <li>補充欄可直接按 Enter 換行，刷單字時會照樣換行。</li>
+          <li><b>展開編輯</b>：所有可以換行的輸入欄（補充、批次貼上、System Prompt、AI 辨識結果的意思與補充）右上角都有一顆展開圖示，按下去會變成全螢幕的編輯畫面（只留最上方的標題列），內容很長時可以上下滑動，打完按「完成」回到原本的欄位。</li>
           <li>儲存時，單字、意思、讀音前後多打的空白會自動去掉。</li>
         </ul>
 
@@ -348,8 +349,8 @@
           <li><b>兩種送出方式</b>：「完成標記，開始抓單字」會把你畫的圈選、劃記與打勾連同照片一起送出，AI 只提取有標記的單字（整頁都沒標記就處理整頁）；「跳過標記直接送出」不帶標記、解析整頁所有單字。多張照片會打包成同一個請求，結果合併成一份清單。</li>
           <li>照片會先在手機上縮小（最長邊 1200px、JPEG 品質 0.8）再送給 Gemini 辨識，通常幾秒內完成。辨識期間會顯示「正在透過 AI 辨識單字中...」，按鈕會暫時鎖住。</li>
           <li><b>篩選規則</b>：如果單字旁邊有手寫的打勾、畫線、圈選或螢光筆標記，只會抓有標記的單字；整頁都沒有記號才抓全部單字。</li>
-          <li>AI 會嚴格依單字書上實際出現的內容整理：單字、讀音，以及「每個詞性各是獨立的一個意思」（格式如 n.協定、vi.一致；不可數名詞 nu.、集合名詞 N.、集合且不可數 Nu.），單字書上的片語、搭配詞、同義反義字、例句與中譯則逐字收進補充欄（用換行分隔）。書上沒寫的欄位會留空，AI 不會自己補。設定裡的「收錄補充內容」可以關掉，關掉時補充欄一律留空。</li>
-          <li><b>進階設定</b>（在拍照視窗旁的「API 設定」或「進階工具」裡，預設收合）：可以修改給 AI 的 System Prompt（有「恢復預設值」按鈕），以及 Temperature（0～1，預設 0；0 最忠實、每次結果最一致）。改完會自動儲存在這台裝置。</li>
+          <li>AI 會嚴格依單字書上實際出現的內容整理：單字、讀音，以及「每個詞性各是獨立的一個意思」（格式如 n.協定、vi.一致；不可數名詞 nu.、集合名詞 N.、集合且不可數 Nu.），單字書上的片語、搭配詞、同義反義字、例句與中譯則逐字收進補充欄（用換行分隔）。書上沒寫的欄位會留空，AI 不會自己補。</li>
+          <li><b>進階設定</b>（在拍照視窗旁的「API 設定」或「進階工具」裡，預設收合）：可以修改給 AI 的 System Prompt（有「恢復預設值」按鈕），以及 Temperature（0～1，預設 0；0 最忠實、每次結果最一致）。改完會自動儲存在這台裝置。System Prompt 還可以存成「預設集」（另存為、載入、刪除），並在單字庫的「檢視單元」畫面為每個單字庫指定不同的預設集；沒有指定的單字庫使用全域的 System Prompt。</li>
           <li><b>批次貼上也可以用 AI</b>：貼上單字書的原文後按「AI 整理」，會用同一套規則整理成單字、詞性、讀音與補充，並進入同一個「確認匯入單字」視窗。</li>
           <li>辨識完會先跳出「確認匯入單字」視窗：每個單字都有單字、意思、讀音、補充四個欄位可以直接改，誤抓的按 ✕ 移除，漏抓的按「新增空白列」補上，已經在清單裡的單字會標示「已在清單中」。按「確認匯入」會把它們加進目前的單字清單，<b>最後還要按該視窗的「儲存」才會寫進單字庫</b>（和批次貼上一樣）。</li>
           <li>預設使用 gemini-2.5-flash；如果 Google 回報找不到這個模型，會自動查詢這把 Key 能用的標準模型，依 gemini-2.5-flash、gemini-2.0-flash、gemini-2.0-flash-001、gemini-1.5-flash 的順序挑選（即時串流、語音、圖片、實驗版等不能辨識圖片文字的模型一律排除），並記住結果；換 Key 或清除 Key 時會重新偵測。</li>
@@ -393,12 +394,11 @@
           <li>「拼寫內容」（拼單字／拼讀音）與「拼寫難度」在有聽寫或拼寫時才會出現。</li>
         </ul>
 
-        <h4>自由模式（一個單元一個單元往下接）</h4>
+        <h4>新增與刪除單元（所有週期計畫都可以）</h4>
         <ul>
-          <li>新增週期計畫時，「新增單元數」旁邊有一個「自由」開關。開啟後沒有固定的單元數：只會先建立「起始單元」一個，生成間隔與懶惰填充在這個模式下不適用（懶惰填充會被關掉）。</li>
-          <li>每個自由計畫「第一階段」的任務旁邊會多一顆 <span class="ico" data-icon="chevronsRight"></span> 延展按鈕。按下去會自動建立下一個單元的計畫（單元編號 +1，名稱、預估負荷、標籤顏色、輔助記憶設定都沿用；有開輔助記憶時會一併在單字庫新增下一個單元），第一次學習從今天開始排，之後照 1、3、7、14、30 天的複習。</li>
-          <li>下一個單元已經存在時，那一個單元的延展按鈕就不會再出現，不會重複建立。</li>
-          <li>在「進階工具」的週期計畫管理裡，自由計畫會標示「（自由）」，編輯時沒有生成間隔欄位，名稱、預估負荷與顏色照常可以改。</li>
+          <li>進階工具 → 週期計畫管理，每個系列都有「單元」清單（點開展開）。</li>
+          <li><b>新增單元</b>：按「＋ 新增單元」，名稱預設是最後一個單元的編號 +1，可以自己改。有開輔助記憶的系列會一併在單字庫建立（或沿用同名的）單元。一般填充的系列會從今天起依負荷排好 6 個階段；懶惰填充的系列則接在後面，之後依負荷逐步放出。</li>
+          <li><b>刪除單元</b>：按單元旁的垃圾桶，會移除這個單元在日曆上所有的計畫與它的待複習單字任務；單字庫不會被刪除。懶惰填充中還沒排入的單元也可以刪。</li>
         </ul>
 
         <h4>調整順序</h4>
@@ -613,13 +613,19 @@
           <button type="button" class="action-btn delete-btn" style="flex: 1;" onclick="clearScanKey('tools')">清除</button>
         </div>
       </div>
-      <div class="opt-row">
-        <span>收錄補充內容（notes）</span>
-        <button type="button" id="tools-note-tgl" class="tgl" role="switch" aria-checked="true" onclick="toggleScanNote()"></button>
-      </div>
-      <div style="font-size: 0.75rem; opacity: 0.65; margin: 2px 0 6px;">補充欄會逐字收錄單字書上的片語、搭配詞與例句。Key 只存在這台裝置，不會進備份檔；到 Google AI Studio 可以免費建立。</div>
+      <div style="font-size: 0.75rem; opacity: 0.65; margin: 2px 0 6px;">Key 只存在這台裝置，不會進備份檔；到 Google AI Studio 可以免費建立。</div>
       <details class="scan-adv" style="margin: 4px 0 12px;">
         <summary>進階設定（Advanced Settings）</summary>
+        <div class="form-group" style="margin-top: 10px;">
+          <label for="tools-preset-select">提示詞預設集</label>
+          <select id="tools-preset-select"></select>
+          <div style="display: flex; gap: 6px; margin-top: 6px;">
+            <button type="button" class="action-btn" style="flex: 1;" onclick="loadScanPreset('tools')">載入</button>
+            <button type="button" class="action-btn" style="flex: 1;" onclick="saveScanPreset('tools')">另存為</button>
+            <button type="button" class="action-btn delete-btn" style="flex: 1;" onclick="deleteScanPreset('tools')">刪除</button>
+          </div>
+          <div style="font-size: 0.75rem; opacity: 0.65; margin-top: 4px;">「載入」會把預設集放進下面的輸入框，當作全域預設；「另存為」把輸入框目前的內容存成預設集（同名會覆蓋）。每個單字庫可以在「檢視單元」畫面指定自己的預設集。</div>
+        </div>
         <div class="form-group" style="margin-top: 10px;">
           <label for="tools-sysprompt-input">System Prompt（系統提示詞）</label>
           <textarea id="tools-sysprompt-input" rows="10" spellcheck="false" onchange="saveScanSystemPrompt('tools')" style="width: 100%; box-sizing: border-box; padding: 8px; border-radius: 8px; border: 1px solid var(--border); background: var(--bg); color: var(--text); font-size: 0.8rem; line-height: 1.5; font-family: inherit;"></textarea>
@@ -729,13 +735,10 @@
             <input type="number" id="task-start-unit" value="1" min="1">
           </div>
           <div class="form-group" style="flex:1; margin-bottom: 0;">
-            <label style="display:flex; align-items:center; justify-content:space-between; gap:6px;">新增單元數
-              <span style="display:inline-flex; align-items:center; gap:6px; font-size:0.78rem; opacity:.85;">自由<button type="button" class="tgl" id="task-free-tgl" role="switch" aria-checked="false" title="自由模式" onclick="toggleFreeMode()"></button></span>
-            </label>
+            <label>新增單元數</label>
             <input type="number" id="task-units" value="5" min="1">
           </div>
         </div>
-        <div id="free-hint" class="hidden" style="font-size: 0.75rem; opacity: 0.7; margin: -2px 0 10px;">自由模式：只先建立起始單元，沒有固定的單元數。之後在每個單元「第一階段」的計畫旁按「延展」按鈕，才會自動建立下一個單元的計畫。</div>
         <div class="form-group" id="periodic-interval-box">
           <label>生成間隔 (天)</label>
           <input type="number" id="task-interval" value="2" min="0" step="any">
@@ -743,7 +746,7 @@
         </div>
         <div class="form-group" id="periodic-lazy-box" style="margin-top: 15px; padding-top: 10px; border-top: 1px dashed var(--border, #ccc);">
           <label style="display:flex; align-items:center; gap:8px; cursor:pointer;">
-            <input type="checkbox" id="enable-lazy" onchange="syncFreeUI()"> 懶惰填充（每天才排當天的計畫）
+            <input type="checkbox" id="enable-lazy"> 懶惰填充（每天才排當天的計畫）
           </label>
           <div style="font-size: 0.75rem; opacity: 0.6; margin-top: 4px;">只排當天的計畫，其餘先保留，之後每天依負荷力逐步放出；負荷不夠就順延。接下來七天預計填充的計畫會以虛線框顯示。</div>
         </div>
@@ -1015,6 +1018,10 @@
           <div class="tgl-item"><span>自動播放</span><button type="button" id="vocab-autoplay-btn" class="tgl" role="switch" aria-checked="false" onclick="changeVocabAutoPlay()"></button></div>
           <div class="tgl-item"><span>優先念讀音</span><button type="button" id="vocab-readingfirst-btn" class="tgl" role="switch" aria-checked="false" onclick="changeVocabReadingFirst()"></button></div>
         </div>
+        <div class="lv-row">
+          <label for="vocab-scan-preset-select" style="min-width: 0;">AI 提示詞</label>
+          <select id="vocab-scan-preset-select" onchange="changeVocabScanPreset()" style="flex: 1; min-width: 0; padding: 4px 6px; border-radius: 6px; background: var(--bg); color: var(--text); border: 1px solid var(--border);"></select>
+        </div>
       </div>
 
       <!-- 該主題下的各個 Unit / 任務單元清單 -->
@@ -1121,13 +1128,18 @@
           <button type="button" class="action-btn delete-btn" style="flex: 1;" onclick="clearScanKey()">清除</button>
         </div>
       </div>
-      <div class="tgl-item" style="margin: 14px 0 4px; gap: 10px;">
-        <span style="font-size: 0.95rem; white-space: normal;">收錄補充內容（notes）</span>
-        <button type="button" id="scan-note-tgl" class="tgl" role="switch" aria-checked="true" onclick="toggleScanNote()"></button>
-      </div>
-      <div style="font-size: 0.75rem; opacity: 0.65; margin-bottom: 12px;">開啟時，單字書上的片語、搭配詞、例句等補充內容會逐字收進補充欄；關閉則補充欄一律留空。</div>
       <details class="scan-adv" style="margin: 10px 0 12px;">
         <summary>進階設定（Advanced Settings）</summary>
+        <div class="form-group" style="margin-top: 10px;">
+          <label for="scan-preset-select">提示詞預設集</label>
+          <select id="scan-preset-select"></select>
+          <div style="display: flex; gap: 6px; margin-top: 6px;">
+            <button type="button" class="action-btn" style="flex: 1;" onclick="loadScanPreset('scan')">載入</button>
+            <button type="button" class="action-btn" style="flex: 1;" onclick="saveScanPreset('scan')">另存為</button>
+            <button type="button" class="action-btn delete-btn" style="flex: 1;" onclick="deleteScanPreset('scan')">刪除</button>
+          </div>
+          <div style="font-size: 0.75rem; opacity: 0.65; margin-top: 4px;">「載入」會把預設集放進下面的輸入框，當作全域預設；「另存為」把輸入框目前的內容存成預設集（同名會覆蓋）。每個單字庫可以在「檢視單元」畫面指定自己的預設集。</div>
+        </div>
         <div class="form-group" style="margin-top: 10px;">
           <label for="scan-sysprompt-input">System Prompt（系統提示詞）</label>
           <textarea id="scan-sysprompt-input" rows="10" spellcheck="false" onchange="saveScanSystemPrompt('scan')" style="width: 100%; box-sizing: border-box; padding: 8px; border-radius: 8px; border: 1px solid var(--border); background: var(--bg); color: var(--text); font-size: 0.8rem; line-height: 1.5; font-family: inherit;"></textarea>
