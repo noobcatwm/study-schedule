@@ -24,6 +24,28 @@
     } catch (e) { /* 讀不到就維持預設 */ }
   </script>
   <link rel="stylesheet" href="style.css">
+  <script>
+    // 程式出錯時，不要讓畫面一片黑：在最上方顯示錯誤訊息（可截圖回報）
+    (function () {
+      function show(msg) {
+        try {
+          var b = document.getElementById('err-banner');
+          if (!b) {
+            b = document.createElement('div');
+            b.id = 'err-banner';
+            b.style.cssText = 'position:fixed;left:8px;right:8px;top:calc(env(safe-area-inset-top,0px) + 8px);z-index:99999;background:#7a1c1c;color:#fff;padding:10px 12px;border-radius:10px;font:12px/1.5 sans-serif;white-space:pre-wrap;word-break:break-all;';
+            b.onclick = function () { b.remove(); };
+            (document.body || document.documentElement).appendChild(b);
+          }
+          b.textContent = '程式發生錯誤（點一下關閉）：\n' + msg;
+        } catch (x) { /* 沒辦法顯示就算了 */ }
+      }
+      window.addEventListener('error', function (e) {
+        show((e.message || '') + '\n' + String(e.filename || '').split('/').pop() + ':' + (e.lineno || ''));
+      });
+      window.addEventListener('unhandledrejection', function (e) { show(String((e.reason && e.reason.message) || e.reason)); });
+    })();
+  </script>
 </head>
 
 <body>
@@ -298,6 +320,7 @@
           <li><b>到期的單字在哪裡</b>：「今天」畫面最上方的「單字複習」卡片，以及「單字」畫面的「單字複習」按鈕。到期的單字依單字庫分組，選一個單字庫開始，會依那個單字庫的學習模式出題（單字卡或選擇題、聽寫、拼寫）。逾期沒複習的單字不會消失，會一直留著，而且排在最前面。</li>
           <li><b>單字卡的評分</b>：有四顆按鈕「不熟、模糊、熟、很熟」，每顆下面的小字是按下去之後大約多久會再出現。</li>
           <li><b>測驗的評分</b>：選擇題、拼寫、聽寫答對算「熟」、答錯算「不熟」。同一次練習裡，同一個單字不管答了幾題，只算一次複習，以最差的那一題為準。</li>
+          <li><b>手動標記熟練</b>：已經很熟的單字（例如舊資料沒有進度），到「單字」畫面的單字庫或單元按「標記熟練」批次勾選，不用重新答題。</li>
           <li><b>以「日」為單位</b>：到期日是日期，會跟著「換日時間」；隔天一定看得到到期的單字。</li>
           <li><b>設定</b>：「進階工具」→「單字複習（FSRS）」可以調「目標保留率」（預設 90%，越高越頻繁）、「最大間隔」，以及下面「平衡每天的單字量」的各項功能。也可以重設所有單字的複習進度。</li>
           <li><b>複習不會建立日曆任務</b>：以前答錯會新增的「待複習單字」任務已經取消，改由 FSRS 提早安排；更新前已經存在的「待複習單字」任務仍可照常使用。</li>
@@ -335,6 +358,7 @@
         <ul>
           <li><b>檢視／編輯</b>：開啟單字清單。</li>
           <li><b>開始</b>：直接用這個單元練習。這是單純的練習，不會完成任何計畫（但作答結果會記入 FSRS 複習排程，答錯也會記入錯題本）。</li>
+          <li><b>標記熟練</b>（打勾圖示，單字庫那一列也有，會涵蓋整個單字庫）：勾選已經很熟的單字，直接放進 FSRS 複習排程，不用再從頭答題。可選熟練程度（第一次複習在 7～180 天後）與「一天最多幾個」（超過的順延，避免擠在同一天）；也有「選尚未排程的」「選已完成計畫的單元」等快速勾選，以及「移出複習排程」。</li>
           <li><b>刪除</b>：刪除這個單元。刪除整個單字庫請按單字庫那一列的「刪除」。</li>
         </ul>
 
@@ -1274,6 +1298,44 @@
       <div style="display: flex; gap: 10px; margin-top: 14px;">
         <button type="button" class="action-btn" style="flex: 1;" onclick="closeModal('vocab-scan-modal')">取消</button>
         <button type="button" class="action-btn" id="vocab-scan-confirm" style="flex: 2; background: var(--accent); color: #fff;" onclick="confirmScanImport()">確認匯入</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Modal: 批次標記熟練（單字庫 / 單元） -->
+  <div id="mastery-modal" class="modal-overlay">
+    <div class="modal-content" style="display: flex; flex-direction: column; max-height: 90vh; height: 90vh; max-width: 640px; width: 92%;">
+      <div class="modal-header">
+        <div class="modal-title" id="mastery-title">標記熟練</div>
+        <button class="close-btn" onclick="closeModal('mastery-modal')">X</button>
+      </div>
+      <p style="font-size: 0.8rem; opacity: 0.7; margin: 4px 0 8px;">勾選已經很熟的單字，按「標記為已熟練」：它們會直接進入 FSRS 複習排程，第一次複習排在選定的間隔之後。</p>
+      <div style="display: flex; gap: 6px; flex-wrap: wrap; margin-bottom: 8px;">
+        <button type="button" class="action-btn" onclick="masterySelect('all')">全選</button>
+        <button type="button" class="action-btn" onclick="masterySelect('none')">全不選</button>
+        <button type="button" class="action-btn" onclick="masterySelect('new')">選尚未排程的</button>
+        <button type="button" class="action-btn" onclick="masterySelect('done')">選已完成計畫的單元</button>
+      </div>
+      <div id="mastery-list" style="flex: 1; min-height: 0; overflow-y: auto; border: 1px solid var(--border); border-radius: 10px; padding: 4px 10px; background: var(--bg);"></div>
+      <div id="mastery-count" style="font-size: 0.85rem; opacity: 0.8; margin: 8px 0 6px;">已選 0 個單字</div>
+      <div class="opt-row" style="margin-bottom: 6px;">
+        <span>熟練程度</span>
+        <select id="mastery-level">
+          <option value="7">剛熟（約 7 天後複習）</option>
+          <option value="14">還算熟（約 14 天）</option>
+          <option value="30" selected>很熟（約 30 天）</option>
+          <option value="60">非常熟（約 60 天）</option>
+          <option value="90">完全記住（約 90 天）</option>
+          <option value="180">永久記憶（約 180 天）</option>
+        </select>
+      </div>
+      <div class="opt-row" style="margin-bottom: 10px;">
+        <span>一天最多</span>
+        <span class="opt-ctl"><input type="number" id="mastery-cap" min="1" max="9999" step="1" inputmode="numeric" style="width: 6em; padding: 6px 8px; border-radius: 6px; background: var(--card-bg); color: var(--text); border: 1px solid var(--border);"> 個</span>
+      </div>
+      <div style="display: flex; gap: 8px;">
+        <button type="button" class="action-btn delete-btn" style="flex: 1;" onclick="removeMasteryFromSchedule()">移出複習排程</button>
+        <button type="button" class="action-btn" style="flex: 2; background: var(--accent); color: #fff;" onclick="applyMastery()">標記為已熟練</button>
       </div>
     </div>
   </div>

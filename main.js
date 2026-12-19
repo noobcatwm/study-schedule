@@ -188,7 +188,7 @@ function calendarContext() {
         today: today,
         todayStr: todayStr,
         heatOn: isHeatOn(),              // 負荷熱度圖
-        fsrsCounts: (typeof getFsrsCalendarCounts === 'function') ? getFsrsCalendarCounts() : new Map()   // 單字複習：每天預計幾個
+        fsrsCounts: (() => { try { return (typeof getFsrsCalendarCounts === 'function') ? getFsrsCalendarCounts() : new Map(); } catch (e) { console.error(e); return new Map(); } })()   // 單字複習：每天預計幾個
     };
 }
 
@@ -1035,7 +1035,7 @@ function renderToday() {
     }
     list.innerHTML = html;
     if (typeof renderTodayStats === 'function') renderTodayStats();
-    if (typeof renderFsrsCard === 'function') renderFsrsCard();
+    try { if (typeof renderFsrsCard === 'function') renderFsrsCard(); } catch (e) { console.error(e); }
 }
 
 // 底部切換列：今天 / 日曆 / 單字
@@ -1178,7 +1178,28 @@ function makePlanTask(s, unit, dateStr) {
 //  3) 懶惰填充中還沒排入的單元，直接排成一般的固定間隔計畫；已開始單元尚未排入的下一階段日期，當作下次複習日。
 // 啟動時與匯入舊備份時各跑一次；沒有舊資料就什麼都不做（所以可以重複執行）。
 let lazyMigrationNote = '';
+let migratedOriginals = [];   // 這次遷移的單字與原本的到期日，等一下使用者可以改「一天最多幾個」再攤開一次
+let migrationError = '';
+
+// 安全包裝：FSRS 沒載入時完全不動舊資料；遷移途中出錯就整個還原，不會留下做一半的資料
 function migrateLegacySchedule() {
+    if (typeof fsrsReady !== 'function' || typeof fsrsCards === 'undefined' || !fsrsReady()) return 0;   // fsrs.js / vocab-fsrs.js 沒載入：先不動舊資料，下次再遷移
+    const snap = { tasks: JSON.stringify(tasks), cards: JSON.stringify(fsrsCards), lazy: JSON.stringify(lazySeries) };
+    try {
+        return migrateLegacyScheduleCore();
+    } catch (err) {
+        console.error('[Migrate]', err);
+        tasks = JSON.parse(snap.tasks);
+        fsrsCards = JSON.parse(snap.cards);
+        lazySeries = JSON.parse(snap.lazy);
+        lazyMigrationNote = '';
+        migratedOriginals = [];
+        migrationError = String((err && err.message) || err);
+        return 0;
+    }
+}
+
+function migrateLegacyScheduleCore() {
     const hasLazy = Array.isArray(lazySeries) && lazySeries.length > 0;
     const hasStages = tasks.some(t => t.type === 'periodic' && (t.stage || 1) > 1);
     if (!hasLazy && !hasStages) { localStorage.removeItem(DB_LAZY); return 0; }
@@ -1241,30 +1262,11 @@ function migrateLegacySchedule() {
     });
     tasks = tasks.filter(t => !drop.has(t));
 
-    // 為避免所有舊單字擠在同一天：問一天最多遷移幾個單字，超過的順延到下一天（逾期的從今天算起，原本到期日早的排前面）
-    let cap = 0;
-    if (migrated.length > 0) {
-        const todayForCap = todayString();
-        const raw = prompt(`有 ${migrated.length} 個舊單字要加入 FSRS 複習。為避免都擠在同一天，請輸入「一天最多複習幾個單字」（超過的會順延到下一天）：`, '30');
-        const n = parseInt(raw, 10);
-        cap = (Number.isFinite(n) && n >= 1) ? n : 30;
-        const load = new Map();   // 日期 → 已有幾個單字在那天到期（原本就有的複習進度也算）
-        const migratedIds = new Set(migrated.map(m => m.id));
-        Object.keys(fsrsCards).forEach(id => {
-            if (migratedIds.has(id)) return;
-            const dd = fsrsCards[id] && fsrsCards[id].dueDate;
-            if (!dd) return;
-            const k = dd < todayForCap ? todayForCap : dd;
-            load.set(k, (load.get(k) || 0) + 1);
-        });
-        migrated.sort((a, b) => a.dueDate.localeCompare(b.dueDate));
-        migrated.forEach(m => {
-            let d = m.dueDate < todayForCap ? todayForCap : m.dueDate;
-            while ((load.get(d) || 0) >= cap) d = addDaysStr(d, 1);
-            load.set(d, (load.get(d) || 0) + 1);
-            fsrsCards[m.id].dueDate = d;
-        });
-    }
+    // 為避免所有舊單字擠在同一天：先用「一天最多 30 個」攤開（逾期的從今天算起，原本到期日早的排前面）。
+    // 畫面出來之後會再問使用者要不要改這個數字（不在啟動時跳對話框，否則畫面還沒出來會變成一片黑）。
+    const cap = 30;
+    migratedOriginals = migrated.map(x => ({ id: x.id, dueDate: x.dueDate }));
+    if (migrated.length > 0) fsrsSpreadList(migratedOriginals, cap);
     if (cardCount > 0) saveFsrsCards();
 
     // 懶惰填充中還沒排入的單元：直接排成固定間隔計畫
@@ -1288,7 +1290,7 @@ function migrateLegacySchedule() {
     saveAllData();
 
     lazyMigrationNote = 'v1.4.0：舊的間隔複習已全部改成固定間隔計畫（每個單元一個計畫）。'
-        + (cardCount > 0 ? `依日曆上已完成的階段，${cardCount} 個舊單字已當成「熟」加入 FSRS 複習排程（複習日沿用原本下一階段的日期，每天最多 ${cap} 個，超過的順延）。` : '')
+        + (cardCount > 0 ? `依日曆上已完成的階段，${cardCount} 個舊單字已當成「熟」加入 FSRS 複習排程（複習日沿用原本下一階段的日期，目前每天最多 ${cap} 個，超過的順延）。` : '')
         + (placed.length > 0 ? `原本懶惰填充中還沒排入的 ${placed.length} 個單元，已排進日曆。` : '');
     return collapsed + placed.length;
 }
@@ -1736,6 +1738,8 @@ function importData(event) {
                 lazySeries = Array.isArray(data.lazySeries) ? data.lazySeries : [];
                 migrateLegacySchedule();
                 lazyMigrationNote = '';
+                migratedOriginals = [];
+                if (migrationError) { alert('舊資料遷移失敗（備份的資料沒有被改動）：' + migrationError); migrationError = ''; }
 
                 // 3. 處理主題顏色 
                 if (data.theme) { 
@@ -1809,7 +1813,23 @@ bindProgressBar('vocab-progress', 'vocab-progress-fill');
 bindProgressBar('quiz-progress', 'quiz-progress-fill');
 switchView('today');
 setTimeout(checkBackupReminder, 1200);
-if (lazyMigrationNote) setTimeout(() => { alert(lazyMigrationNote); lazyMigrationNote = ''; }, 800);
+if (migrationError || lazyMigrationNote) setTimeout(() => {
+    if (migrationError) {
+        alert('舊資料遷移失敗，資料沒有被改動，下次開啟會再試一次。\n原因：' + migrationError);
+        migrationError = '';
+        return;
+    }
+    const note = lazyMigrationNote;
+    lazyMigrationNote = '';
+    if (migratedOriginals.length > 0) {
+        const raw = prompt(note + '\n\n舊單字目前是「一天最多複習 30 個」。想改成一天最多幾個？（按取消就維持 30）', '30');
+        const n = parseInt(raw, 10);
+        if (Number.isFinite(n) && n >= 1 && n !== 30) { fsrsSpreadList(migratedOriginals, n); saveFsrsCards(); refreshFsrsViews(); }
+        migratedOriginals = [];
+    } else {
+        alert(note);
+    }
+}, 800);
 
 // App 放在背景或開著過了換日時間時，「今天」與日曆的標記要跟著換日
 function checkDayRollover() {

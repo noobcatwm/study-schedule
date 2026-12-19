@@ -1352,3 +1352,12 @@ body[data-palette="morandi"] #vocab-unit-list .vocab-item-row {
     padding: 6px 8px; border-radius: 6px; background: var(--card-bg); color: var(--text);
     border: 1px solid var(--border); font-family: inherit; font-size: .9rem; min-width: 0; width: 9.5em;
 }
+
+
+/* ---------- v1.4.2：批次標記熟練 ---------- */
+.mastery-unit { display: flex; gap: 8px; align-items: center; padding: 10px 2px 6px; margin: 0; font-weight: bold; font-size: .95rem; color: var(--primary-ink); border-bottom: 1px solid var(--border); position: sticky; top: 0; background: var(--bg); z-index: 1; }
+.mastery-word { display: flex; gap: 8px; align-items: center; padding: 7px 2px; margin: 0; font-size: .9rem; color: var(--text); border-bottom: 1px dashed var(--border); }
+.mastery-unit input, .mastery-word input { width: 20px; height: 20px; flex: none; accent-color: var(--primary); }
+.mw-main { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.mw-main b { margin-right: 4px; }
+.mw-tag { flex: none; font-size: .7rem; opacity: .7; text-align: right; }

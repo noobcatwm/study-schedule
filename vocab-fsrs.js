@@ -539,3 +539,149 @@ function renderFsrsCard() {
             ${showAhead ? '<button type="button" class="action-btn" style="flex-shrink: 0;" onclick="openFsrsModal()">提前複習</button>' : ''}
         </div>`;
 }
+
+
+// ---------- 攤開一批單字的到期日 ----------
+// list：[{ id, dueDate }]（原本想要的到期日）。每天最多 cap 個（別的單字已經排在那天的也算），逾期的從今天算起，只會往後挪。
+function fsrsSpreadList(list, cap) {
+    const today = todayString();
+    const ids = new Set(list.map(x => x.id));
+    const load = new Map();
+    fsrsLiveEntries().forEach(e => {
+        if (ids.has(e.word.id)) return;
+        const k = e.card.dueDate < today ? today : e.card.dueDate;
+        load.set(k, (load.get(k) || 0) + 1);
+    });
+    list.slice().sort((a, b) => a.dueDate.localeCompare(b.dueDate)).forEach(m => {
+        if (!fsrsCards[m.id]) return;
+        let d = m.dueDate < today ? today : m.dueDate;
+        while ((load.get(d) || 0) >= cap) d = addDaysStr(d, 1);
+        load.set(d, (load.get(d) || 0) + 1);
+        fsrsCards[m.id].dueDate = d;
+    });
+}
+
+// ==========================================
+// 批次標記「已熟練」（單字庫 → 標記熟練）
+// 勾選已經很熟的單字，直接放進 FSRS 排程：第一次複習排在選定的間隔之後，並依「一天最多幾個」攤開。
+// 也可以把勾選的單字移出複習排程。
+// ==========================================
+let masteryCtx = null;            // { groupId, unitId | null }
+const masterySel = new Set();     // 勾選的單字編號
+
+function masteryUnits() {
+    if (!masteryCtx) return [];
+    const group = vocabBanks.find(g => g.groupId === masteryCtx.groupId);
+    if (!group) return [];
+    return (group.units || []).filter(u => !masteryCtx.unitId || u.id === masteryCtx.unitId);
+}
+
+function openMasteryModal(groupId, unitId) {
+    masteryCtx = { groupId: groupId, unitId: unitId || null };
+    masterySel.clear();
+    const group = vocabBanks.find(g => g.groupId === groupId);
+    const unit = unitId ? doubleFind(unitId) : null;
+    const t = document.getElementById('mastery-title');
+    if (t) t.textContent = '標記熟練：' + (unit ? unit.name : (group ? group.groupName : ''));
+    const cap = document.getElementById('mastery-cap');
+    if (cap) cap.value = String(getFsrsDailyCap() || 30);
+    renderMasteryList();
+    openModal('mastery-modal');
+}
+
+function masteryStatus(id) {
+    const c = fsrsCards[id];
+    return c ? `複習 ${String(c.dueDate || '').slice(5).replace('-', '/')}・穩定 ${Math.round(c.s)} 天` : '尚未排程';
+}
+
+function renderMasteryList() {
+    const box = document.getElementById('mastery-list');
+    if (!box) return;
+    const units = masteryUnits();
+    if (units.every(u => (u.words || []).length === 0)) {
+        box.innerHTML = '<p style="text-align:center; opacity:0.5; padding: 20px 0;">這裡還沒有單字。</p>';
+        updateMasteryCount();
+        return;
+    }
+    box.innerHTML = units.map(u => {
+        const words = (u.words || []).filter(w => w && w.id);
+        if (words.length === 0) return '';
+        const allOn = words.every(w => masterySel.has(w.id));
+        return `<label class="mastery-unit"><input type="checkbox" ${allOn ? 'checked' : ''} onchange="masteryToggleUnit('${escapeHtml(u.id)}', this.checked)"><span>${escapeHtml(u.name || '')}（${words.length}）</span></label>`
+            + words.map(raw => {
+                const w = normalizeWordEntry(raw);
+                return `<label class="mastery-word"><input type="checkbox" data-id="${escapeHtml(w.id)}" ${masterySel.has(w.id) ? 'checked' : ''} onchange="masteryToggle(this)"><span class="mw-main"><b>${escapeHtml(w.word)}</b> ${escapeHtml(w.meanings.join('；'))}</span><span class="mw-tag">${escapeHtml(masteryStatus(w.id))}</span></label>`;
+            }).join('');
+    }).join('');
+    updateMasteryCount();
+}
+
+function updateMasteryCount() {
+    const el = document.getElementById('mastery-count');
+    if (el) el.textContent = `已選 ${masterySel.size} 個單字`;
+}
+
+function masteryToggle(input) {
+    if (input.checked) masterySel.add(input.dataset.id); else masterySel.delete(input.dataset.id);
+    updateMasteryCount();
+}
+
+function masteryToggleUnit(unitId, on) {
+    const u = doubleFind(unitId);
+    if (!u) return;
+    (u.words || []).forEach(w => { if (w && w.id) { if (on) masterySel.add(w.id); else masterySel.delete(w.id); } });
+    renderMasteryList();
+}
+
+// mode：all 全選｜none 全不選｜new 還沒排程的｜done 已完成學習計畫的單元
+function masterySelect(mode) {
+    masterySel.clear();
+    masteryUnits().forEach(u => {
+        if (mode === 'done' && !tasks.some(t => t.type === 'periodic' && t.vocabBankId === u.id && t.isCompleted)) return;
+        (u.words || []).forEach(w => {
+            if (!w || !w.id) return;
+            if (mode === 'new' && fsrsCards[w.id]) return;
+            if (mode !== 'none') masterySel.add(w.id);
+        });
+    });
+    renderMasteryList();
+}
+
+function applyMastery() {
+    if (!fsrsReady()) return alert('FSRS 沒有載入（fsrs.js），無法標記。');
+    const ids = Array.from(masterySel);
+    if (ids.length === 0) return alert('請先勾選單字。');
+    const stab = Math.min(parseInt(document.getElementById('mastery-level').value, 10) || 30, getFsrsMaxInterval());
+    const capN = parseInt(document.getElementById('mastery-cap').value, 10);
+    const cap = (Number.isFinite(capN) && capN >= 1) ? capN : 30;
+    if (!confirm(`要把 ${ids.length} 個單字標記為已熟練嗎？\n第一次複習排在約 ${stab} 天後，每天最多 ${cap} 個。`)) return;
+
+    const today = todayString();
+    const load = fsrsLoadMap(new Set(ids));
+    let first = null, last = null;
+    ids.forEach(id => {
+        fsrsApply(id, 3, today, null);            // 當成今天「熟」複習了一次（建立或更新複習進度）
+        const c = fsrsCards[id];
+        c.s = stab;
+        let d = addDaysStr(today, stab);
+        while ((load.get(d) || 0) >= cap || isFsrsRestDay(d)) d = addDaysStr(d, 1);
+        load.set(d, (load.get(d) || 0) + 1);
+        c.dueDate = d;
+        if (!first || d < first) first = d;
+        if (!last || d > last) last = d;
+    });
+    saveFsrsCards();
+    refreshFsrsViews();
+    renderMasteryList();
+    alert(`已標記 ${ids.length} 個單字為已熟練，複習日分散在 ${first.slice(5).replace('-', '/')} ~ ${last.slice(5).replace('-', '/')}。`);
+}
+
+function removeMasteryFromSchedule() {
+    const ids = Array.from(masterySel).filter(id => fsrsCards[id]);
+    if (ids.length === 0) return alert('勾選的單字裡，沒有已經排程的。');
+    if (!confirm(`要把 ${ids.length} 個單字移出複習排程嗎？（單字本身不會被刪除，之後再答題才會重新排程）`)) return;
+    ids.forEach(id => { delete fsrsCards[id]; });
+    saveFsrsCards();
+    refreshFsrsViews();
+    renderMasteryList();
+}

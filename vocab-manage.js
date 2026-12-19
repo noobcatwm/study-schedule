@@ -986,6 +986,7 @@ function renderVocabManager() {
             <div class="vg-actions">
                 ${movePairHtml(`moveVocabGroup('${group.groupId}', -1)`, `moveVocabGroup('${group.groupId}', 1)`, gi === 0, gi === vocabBanks.length - 1)}
                 ${iconBtn('list', '檢視單元', `openVocabUnitsModal('${group.groupId}')`, { style: 'flex: 1;' })}
+                ${iconBtn('checkCircle', '標記熟練（批次）', `openMasteryModal('${group.groupId}')`, { style: 'flex: 1;' })}
                 ${iconBtn('trash', '刪除', `deleteVocabGroup('${group.groupId}')`, { cls: 'delete-btn', style: 'flex: 1;' })}
             </div>
         `;
@@ -1103,6 +1104,7 @@ function openVocabUnitsModal(groupId) {
                     ${iconBtn('pencil', '檢視/編輯單字', `openVocabBankDetail('${unit.id}')`, { style: 'flex: 1;' })}
                     ${iconBtn('play', '開始', `startVocabUnitSession('${unit.id}')`, { style: 'flex: 1;' })}
                     ${iconBtn('calendarPlus', '建立計畫', `openUnitPlanModal('${unit.id}')`, { style: 'flex: 1;' })}
+                    ${iconBtn('checkCircle', '標記熟練（批次）', `openMasteryModal('${currentSelectedGroupId}', '${unit.id}')`, { style: 'flex: 1;' })}
                     ${iconBtn('trash', '刪除', `deleteVocabUnit('${unit.id}')`, { cls: 'delete-btn', style: 'flex: 1;' })}
                 </div>
             `;
