@@ -221,8 +221,21 @@
         <h4>固定間隔計畫的規則</h4>
         <div>每個單元只有一個計畫（標示「[計畫]」或「[單字學習]」），不再有 1-3-7-14-30 的固定複習階段；單字的複習改由 FSRS 依每個單字的記憶狀態安排（見「背單字流程」）。更新前建立的舊計畫，會在第一次開啟新版時自動收成每個單元一個計畫（見常見問題）。</div>
 
+        <h4>懶惰填充</h4>
+        <div>新增「固定間隔計畫」時勾選「使用懶惰填充」（一般模式與背單字模式都可以用）。一般的排法會一次把整個系列排進日曆；懶惰填充則是<b>只排當天的計畫，其餘先保留</b>，等到那一天才排那一天的。</div>
+        <ul>
+          <li><b>每天填充</b>：每天第一次開啟 App 時，才會把當天的計畫排進日曆。同一天只會處理一次。起始日在未來的話，從起始日那天才開始。</li>
+          <li><b>看負荷力</b>：排入時會把當天已有的計畫一起算進負荷，<b>不管那些計畫有沒有打勾完成</b>（所以完成與否不會影響懶惰填充的結果）。如果當天放不下，這個單元就先留著，等之後有空的日子再放出。</li>
+          <li><b>預覽</b>：今天之後七天預計填充的計畫，會在日曆上以<b>空心圓點</b>顯示，點開那一天會看到<b>虛線框</b>的「預計填充」項目；負荷熱度圖也會把它們算進去。這只是預估，還沒排入，也不能打勾或拖曳；實際結果以當天為準，如果你中途改了負荷或計畫，預覽會跟著變。</li>
+          <li>「全體未完成計畫順延一天」會連還沒排入的部分一起往後一天；「週期計畫管理」會顯示「懶惰填充中」，並把還沒排入的單元算進總進度，刪除整個群組時也會一併移除。</li>
+          <li>預估負荷如果比每週任何一天的負荷上限都大，懶惰填充永遠排不進去，新增時會被擋下來。</li>
+          <li><b>更改生成間隔</b>：週期計畫管理的每個系列會顯示目前的生成間隔，按系列的「編輯」就能在「生成間隔」欄修改。懶惰填充只影響<b>還沒排入的單元</b>：下一個單元要等的天數會跟著新舊間隔的差增減。</li>
+          <li><b>隨時切換</b>：進階工具 > 週期計畫管理，每個系列都有「改成懶惰填充／改成一般填充」按鈕。改成懶惰填充時，今天之後、還沒完成的計畫會先從日曆拿掉，之後逐日放回來（會請你確認生成間隔，預設是目前的間隔）；已完成與今天以前的不受影響。改成一般填充時，還沒排入的單元會立刻全部排進日曆，依每日負荷順延。</li>
+          <li>學完的單元，單字仍由 FSRS 安排複習，和一般填充相同。</li>
+        </ul>
+
         <h4>日曆的負荷熱度圖</h4>
-        <div>日曆從今天起，每一天的格子底色代表「還沒完成的負荷 ÷ 當天的負荷上限」：顏色越深越滿，格子底部的小橫條也是同樣的比例；<b>超過上限</b>的日子會有一圈紅色警示光（例如手動排了太多、或調低了上限）。一眼就看得出哪天會擠、哪天有空。上限為 0 的日子只要有負荷就視為超載（負荷 0 的計畫不算）。可以在「進階工具」→「外觀」關閉。</div>
+        <div>日曆從今天起，每一天的格子底色代表「還沒完成的負荷 ÷ 當天的負荷上限」：顏色越深越滿，格子底部的小橫條也是同樣的比例；<b>超過上限</b>的日子會有一圈紅色警示光（例如手動排了太多、或調低了上限）。一眼就看得出哪天會擠、哪天有空。今天之後七天，會把懶惰填充預計排入的計畫一起算進去。上限為 0 的日子只要有負荷就視為超載（負荷 0 的計畫不算）。可以在「進階工具」→「外觀」關閉。</div>
 
         <h4>生成間隔（可以是小數或 0）</h4>
         <div>「生成間隔」是相鄰兩個單元之間隔幾天，可以填 0 或小數。系統用一個「計數器」決定每個單元從哪天開始：計數器一開始是 0；計數器 ≤ 0 就排下一個單元的第一個計畫，並讓計數器加上間隔天數；之後每過一天計數器減 1，減到 ≤ 0 再排下一個單元，直到所有單元都排完。</div>
@@ -296,7 +309,7 @@
 
         <h4>順延、清除與系列管理（進階工具）</h4>
         <ul>
-          <li><b>全體未完成計畫順延一天</b>：今天起所有未完成、非考試的計畫往後一天，適合臨時要休息的日子。（單字複習是依到期日出現，不會被順延。）</li>
+          <li><b>全體未完成計畫順延一天</b>：今天起所有未完成、非考試的計畫往後一天（懶惰填充中還沒排入的部分也一起），適合臨時要休息的日子。（單字複習是依到期日出現，不會被順延。）</li>
           <li><b>週期計畫管理</b>：在進階工具最下方，可以編輯，或直接刪除整個系列；也可以展開「單元」清單隨時新增或刪除單元。</li>
         </ul>
       </div>
@@ -550,7 +563,7 @@
           <li>每個單元的 1-3-7-14-30 各階段，收成<b>一個</b>固定間隔計畫，保留最早那個階段的日期與完成狀態。</li>
           <li>日曆上有<b>已完成階段</b>的單元，裡面的單字全部當成「熟」加入 FSRS；穩定度是最後完成的階段到原本下一階段相隔的天數，下次複習日就是原本下一階段的日期（逾期的從今天算起）。遷移時會先問「一天最多複習幾個單字」，超過的會順延到下一天，避免全部擠在同一天。整個單元都完成過的，穩定度 30 天、從最後完成那天起算 30 天後複習。</li>
           <li>還沒有完成任何階段的單元，單字不會進入複習，等學過再說。</li>
-          <li>懶惰填充中還沒排入的單元，直接排進日曆；已開始單元尚未排入的下一階段，日期當作下次複習日。</li>
+          <li>舊版懶惰填充中還沒排入的單元，直接排進日曆；已開始單元尚未排入的下一階段，日期當作下次複習日。</li>
         </ul>
 
         <h4>看不到讀音和補充欄？</h4>
@@ -841,6 +854,12 @@
             </select>
           </div>
         </div>
+        <div class="form-group" id="periodic-lazy-box" style="margin-top: 15px; padding-top: 10px; border-top: 1px dashed var(--border, #ccc);">
+          <label style="display:flex; align-items:center; gap:8px; cursor:pointer;">
+            <input type="checkbox" id="enable-lazy"> 使用懶惰填充
+          </label>
+          <div style="font-size: 0.75rem; opacity: 0.6; margin-top: 4px;">開啟後，單元不會一次全部排進日曆，而是每天依當天剩下的負荷逐步排入；還沒排入的會在日曆以空心點、日期視窗以虛線框預覽。</div>
+        </div>
       </div>
 
       <div class="form-group" id="weight-group">
@@ -1104,9 +1123,47 @@
       </div>
 
       <!-- 該主題下的各個 Unit / 任務單元清單 -->
-      <div id="vocab-unit-list" style="flex: 1; overflow-y: auto; margin: 15px 0;"></div>
+      <div style="display: flex; gap: 8px; margin-top: 10px;">
+        <button type="button" class="action-btn" style="flex: 1; border: 1px dashed var(--border);" onclick="addVocabUnitToGroup()">＋ 新增單元</button>
+        <button type="button" class="action-btn" style="flex: 1; border: 1px dashed var(--border);" onclick="openBatchAddVocabUnitsModal()">批次新增單元</button>
+      </div>
+      <div id="vocab-unit-list" style="flex: 1; overflow-y: auto; margin: 12px 0;"></div>
       
       <button class="action-btn" onclick="closeModal('vocab-units-modal')" style="width:100%; margin-top: 5px;">關閉</button>
+    </div>
+  </div>
+
+  <!-- Modal: 批次新增單元（一次輸入多個單元名稱） -->
+  <div id="vocab-batch-add-modal" class="modal-overlay">
+    <div class="modal-content">
+      <div class="modal-header">
+        <div class="modal-title">批次新增單元</div>
+        <button class="close-btn" onclick="closeModal('vocab-batch-add-modal')">X</button>
+      </div>
+
+      <div class="form-divider"></div>
+
+      <div class="form-group">
+        <label>用數字範圍自動產生（可選）</label>
+        <div style="display: flex; gap: 10px; flex-wrap: wrap;">
+          <div style="flex: 1 1 100%;">
+            <input type="text" id="vocab-batch-prefix" placeholder="名稱前綴，例如：N3 核心單字">
+          </div>
+          <div style="flex: 1; min-width: 100px;">
+            <input type="number" id="vocab-batch-min" min="0" step="1" placeholder="數字下界，例如：1">
+          </div>
+          <div style="flex: 1; min-width: 100px;">
+            <input type="number" id="vocab-batch-max" min="0" step="1" placeholder="數字上界，例如：10">
+          </div>
+        </div>
+      </div>
+
+      <div class="form-group">
+        <label>單元名稱清單（每行一個，也可以用逗號分開；可和上面的範圍一起用）</label>
+        <textarea id="vocab-batch-add-names" rows="6" placeholder="例如：&#10;常用動詞&#10;常用形容詞" style="width: 100%; resize: vertical; padding: 8px; border-radius: 8px; background: var(--bg); color: var(--text); border: 1px solid var(--border);"></textarea>
+      </div>
+
+      <button class="primary-btn" onclick="saveBatchVocabUnits()">新增單元</button>
     </div>
   </div>
 

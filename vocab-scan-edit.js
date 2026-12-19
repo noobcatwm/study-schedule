@@ -407,13 +407,14 @@ function exportScanItem(item, withMarks) {
 }
 
 // mode: 'marked' = 完成標記（只抓劃記處）｜'full' = 跳過標記（解析整頁）
-function finishScanEditor(mode) {
-    if (!scanEdit) return;
+// 送出前不關閉編輯視窗：辨識失敗時照片和標記都會留著，可以重試或修改後再送出
+async function finishScanEditor(mode) {
+    if (!scanEdit || scanBusy) return;
     if (scanEdit.items.length === 0) return alert('請先加入至少一張照片。');
     const withMarks = mode === 'marked';
-    const images = scanEdit.items.map(item => exportScanItem(item, withMarks));
-    closeScanEditor();
-    return runScanJob(async () => ({ images: images, mode: withMarks ? 'marked' : 'full' }));
+    const payload = { images: scanEdit.items.map(item => exportScanItem(item, withMarks)), mode: withMarks ? 'marked' : 'full' };
+    const ok = await runScanJob(async () => payload, { keepEditorOnFail: true });
+    if (ok) closeScanEditor();
 }
 
 // ---------- 事件綁定 ----------

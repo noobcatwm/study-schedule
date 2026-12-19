@@ -637,7 +637,7 @@ function masteryToggleUnit(unitId, on) {
 function masterySelect(mode) {
     masterySel.clear();
     masteryUnits().forEach(u => {
-        if (mode === 'done' && !tasks.some(t => t.type === 'periodic' && t.vocabBankId === u.id && t.isCompleted)) return;
+        if (mode === 'done' && !tasks.some(t => (t.type === 'periodic' || t.type === 'unitplan') && t.vocabBankId === u.id && t.isCompleted)) return;
         (u.words || []).forEach(w => {
             if (!w || !w.id) return;
             if (mode === 'new' && fsrsCards[w.id]) return;

@@ -378,8 +378,9 @@ function waitForPaint() {
 }
 
 // 辨識流程（拍照、選圖、批次貼上共用）：getPayload 回傳 { base64Jpeg } 或 { text }
-async function runScanJob(getPayload) {
-    if (scanBusy) return;
+// keepEditorOnFail: 拍照流程用；失敗時照片編輯視窗保持開啟，並可選擇直接重試
+async function runScanJob(getPayload, opts = {}) {
+    if (scanBusy) return false;
     setScanBusy(true);
     let words = null, failure = null;
     try {
@@ -392,12 +393,22 @@ async function runScanJob(getPayload) {
     setScanBusy(false);        // 先徹底關掉遮罩…
     await waitForPaint();      // …等畫面更新…
     if (failure) {
-        alert('辨識失敗：' + friendlyScanError(failure));   // …才跳出錯誤訊息
-    } else {
-        const paste = document.getElementById('vocab-paste-modal');
-        if (paste && paste.classList.contains('active')) paste.classList.remove('active', 'closing');   // 來自批次貼上：收起貼上視窗
-        openScanPreview(words);
+        const message = '辨識失敗：' + friendlyScanError(failure);
+        const editorOpen = typeof scanEdit !== 'undefined' && scanEdit && scanEdit.open;
+        if (opts.keepEditorOnFail && editorOpen) {
+            if (confirm(message + '\n\n照片和標記都還留著。要直接重試嗎？')) {
+                return runScanJob(getPayload, opts);
+            }
+            // 選「取消」：回到照片編輯視窗，照片不會不見
+        } else {
+            alert(message);   // …才跳出錯誤訊息
+        }
+        return false;
     }
+    const paste = document.getElementById('vocab-paste-modal');
+    if (paste && paste.classList.contains('active')) paste.classList.remove('active', 'closing');   // 來自批次貼上：收起貼上視窗
+    openScanPreview(words);
+    return true;
 }
 
 // 單張照片、不經過編輯視窗直接送出（整頁解析）

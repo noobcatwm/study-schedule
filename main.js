@@ -188,6 +188,7 @@ function calendarContext() {
         today: today,
         todayStr: todayStr,
         heatOn: isHeatOn(),              // 負荷熱度圖
+        lazyPreview: (() => { try { return getLazyPreview(); } catch (e) { console.error(e); return new Map(); } })(),   // 懶惰填充：今天之後七天預計填充的計畫
         fsrsCounts: (() => { try { return (typeof getFsrsCalendarCounts === 'function') ? getFsrsCalendarCounts() : new Map(); } catch (e) { console.error(e); return new Map(); } })()   // 單字複習：每天預計幾個
     };
 }
@@ -195,7 +196,7 @@ function calendarContext() {
 // 產生 fromOffset ~ toOffset（含）這幾個月的月份標題與日期格子
 function buildCalendarMonths(fromOffset, toOffset, ctx) {
     const frag = document.createDocumentFragment();
-    const { today, todayStr, heatOn, fsrsCounts } = ctx;
+    const { today, todayStr, heatOn, lazyPreview, fsrsCounts } = ctx;
     for (let m = fromOffset; m <= toOffset; m++) {
     let currentMonth = new Date(today.getFullYear(), today.getMonth() + m, 1);
     let year = currentMonth.getFullYear();
@@ -250,11 +251,20 @@ function buildCalendarMonths(fromOffset, toOffset, ctx) {
         `<div class="dot" style="background-color: ${t.color}"></div>`
         ).join('');
 
+        // 預計填充（尚未排入）：空心圓點，同一系列同一天也只顯示一個
+        dotsHtml += (lazyPreview.get(dateStr) || []).filter(t => {
+            if (!t.groupId) return true;
+            if (seenGroupIds.has(t.groupId)) return false;
+            seenGroupIds.add(t.groupId);
+            return true;
+        }).map(t => `<div class="dot hollow" style="border-color: ${t.color}"></div>`).join('');
         
         // 負荷熱度圖：今天起每天的「剩餘負荷 / 當天上限」。底色越深越滿，超過上限會有一圈警示光。
+        // 今天之後七天會把懶惰填充預計排入的計畫一起算進去，看得出會不會擠在一起、哪天有空。
         let heatHtml = '';
         if (heatOn && dateObj >= today) {
-            const load = getDailyLoad(dateStr);
+            const previewLoad = (lazyPreview.get(dateStr) || []).reduce((s, t) => s + (t.weight || 0), 0);
+            const load = getDailyLoad(dateStr) + previewLoad;
             const cap = capacities[dateObj.getDay()];
             const ratio = cap > 0 ? load / cap : (load > LOAD_EPS ? 2 : 0);
             if (load > LOAD_EPS) {
@@ -636,6 +646,7 @@ function setAddModalMode(editing) {
     const hideExtra = isSeries || isUnitPlan;
     document.getElementById('periodic-units-row').style.display = hideExtra ? 'none' : 'flex';
     document.getElementById('periodic-vocab-box').style.display = hideExtra ? 'none' : '';
+    document.getElementById('periodic-lazy-box').style.display = hideExtra ? 'none' : '';
     document.getElementById('periodic-interval-box').style.display = isUnitPlan ? 'none' : '';
     document.getElementById('interval-hint').innerText = isSeries ? INTERVAL_HINT_EDIT : INTERVAL_HINT_ADD;
     if (isUnitPlan) {
@@ -652,6 +663,7 @@ function resetAddFormValues() {
     document.getElementById('task-start-unit').value = 1;
     document.getElementById('task-units').value = 5;
     document.getElementById('exam-duration').value = 1;
+    document.getElementById('enable-lazy').checked = false;
 }
 
 function openAddTaskModal(origin = 'day') {
@@ -674,7 +686,7 @@ function openAddTaskModal(origin = 'day') {
 function openUnitPlanModal(unitId) {
     const unit = doubleFind(unitId);
     if (!unit) return;
-    const hasPlan = tasks.some(t => t.type === 'periodic' && t.vocabBankId === unitId);
+    const hasPlan = tasks.some(t => (t.type === 'periodic' || t.type === 'unitplan') && t.vocabBankId === unitId);
     if (hasPlan && !confirm(`單元「${unit.name}」已經有學習計畫了，還要再建立一個嗎？`)) return;
 
     addTaskOrigin = 'vocab';
@@ -701,9 +713,14 @@ function saveUnitPlan(title, weight, color) {
     addRecentColor(color);
 
     const ds = findAvailableDate(parseDateStr(todayString()), weight, []);
-    tasks.push(makePlanTask(
-        { groupId: 'P_' + Date.now().toString(), groupName: title, color: color, weight: weight, enableVocab: true, interval: 0 },
-        { title: title, vocabBankId: unitId }, ds));
+    // 獨立計畫類型 'unitplan'：不屬於任何週期系列，所以不會出現在「週期計畫管理」
+    const t = makePlanTask(
+        { groupId: null, groupName: title, color: color, weight: weight, enableVocab: true, interval: 0 },
+        { title: title, vocabBankId: unitId }, ds);
+    t.type = 'unitplan';
+    delete t.groupId;
+    delete t.groupName;
+    tasks.push(t);
 
     editingTarget = null;
     closeModal('add-modal');
@@ -733,8 +750,9 @@ function openEditTask(id) {
 
 // 編輯整個週期計畫系列（進階工具 > 週期計畫管理）
 function openEditSeries(groupId) {
+    const series = lazySeries.find(x => x.groupId === groupId);
     const list = tasks.filter(t => t.type === 'periodic' && t.groupId === groupId);
-    const sample = list.find(t => !t.isCompleted) || list[0];
+    const sample = series || list.find(t => !t.isCompleted) || list[0];
     if (!sample) return;
     const interval = getGroupIntervalValue(groupId);
     addTaskOrigin = 'tools';
@@ -780,12 +798,16 @@ function saveEditedPlan() {
 
     // 週期計畫系列
     const groupId = editingTarget.groupId;
+    const series = lazySeries.find(x => x.groupId === groupId);
     const groupTasks = tasks.filter(t => t.type === 'periodic' && t.groupId === groupId);
-    const sample = groupTasks[0];
+    const sample = series || groupTasks[0];
     if (!sample) { editingTarget = null; closeModal('add-modal'); return; }
 
     const iv = parseFloat(document.getElementById('task-interval').value);
     if (!Number.isFinite(iv) || iv < 0) return alert('生成間隔要是 0 或正數。');
+    if (series && weight > Math.max(...capacities) + LOAD_EPS) {
+        return alert('預估負荷比每週任何一天的負荷上限都大，懶惰填充永遠排不進去。請調高每日負荷上限，或降低預估負荷。');
+    }
 
     // 名稱：系列名稱與每個單元標題的前綴一起換（單字庫裡的單元名稱不動）
     const oldName = sample.groupName || '';
@@ -794,13 +816,18 @@ function saveEditedPlan() {
         const rename = (str) => (oldName && String(str) === oldName) ? title
             : (oldName && String(str).startsWith(prefix)) ? title + ' ' + String(str).slice(prefix.length) : str;   // 單元計畫的標題就等於計畫名稱
         groupTasks.forEach(t => { t.groupName = title; t.title = rename(t.title); });
+        if (series) {
+            series.groupName = title;
+            series.units.forEach(u => { u.title = rename(u.title); });
+        }
     }
 
-    // 顏色：全部套用；負荷：只改還沒完成的（已完成的不動）
+    // 顏色：全部套用；負荷：只改還沒完成的（已完成的不動）；懶惰填充還沒排入的部分也一起改
     groupTasks.forEach(t => {
         t.color = color;
         if (!t.isCompleted) t.weight = weight;
     });
+    if (series) { series.color = color; series.weight = weight; }
     addRecentColor(color);
 
     // 生成間隔：有改才重排（用到上面已經更新的負荷）
@@ -911,7 +938,7 @@ function renderTaskGroup(entry, i, draggable) {
 }
 
 function renderSingleTaskItem(t, i, draggable) {
-    let badge = t.type === 'exam' ? '[警戒] 考試' : (t.type === 'periodic' ? ((t.stage || 1) > 1 ? `[階段 ${t.stage}]` : (t.enableVocab ? '[單字學習]' : '[計畫]')) : '[讀書]');
+    let badge = t.type === 'exam' ? '[警戒] 考試' : (t.type === 'unitplan' ? '[單字學習]' : (t.type === 'periodic' ? ((t.stage || 1) > 1 ? `[階段 ${t.stage}]` : (t.enableVocab ? '[單字學習]' : '[計畫]')) : '[讀書]'));
     let colorStyle = t.type !== 'exam' ? t.color : 'var(--exam-red)';
     const dragAttrs = draggable
         ? `onmousedown="initDrag(event, '${t.id}')" ontouchstart="initDrag(event, '${t.id}')"`
@@ -940,15 +967,31 @@ function renderSingleTaskItem(t, i, draggable) {
 function renderTaskList(dateStr) {
     const list = document.getElementById('task-list');
     const dayTasks = tasks.filter(t => t.dueDate === dateStr);
+    const previewTasks = getLazyPreview().get(dateStr) || [];
     const fsrsN = (dateStr >= todayString() && typeof getFsrsCalendarCounts === 'function') ? (getFsrsCalendarCounts().get(dateStr) || 0) : 0;
     const fsrsNote = fsrsN > 0 ? `<div class="lazy-preview-note">單字複習：預計 ${fsrsN} 個單字（依每日上限與休息日估算）</div>` : '';
 
-    if (dayTasks.length === 0) {
+    if (dayTasks.length === 0 && previewTasks.length === 0) {
     list.innerHTML = fsrsNote + '<div style="color:var(--sub-text); text-align:center;">無排定計畫。</div>';
     return;
     }
 
-    list.innerHTML = fsrsNote + buildTaskItemsHtml(dayTasks, true);
+    list.innerHTML = fsrsNote
+        + (dayTasks.length > 0 ? buildTaskItemsHtml(dayTasks, true) : '')
+        + renderLazyPreviewHtml(previewTasks, dayTasks.length);
+}
+
+// 懶惰填充的「預計填充」項目：虛線框，只能看、不能操作（當天才會真正排入）
+function renderLazyPreviewHtml(previewTasks, startIndex = 0) {
+    if (!previewTasks || previewTasks.length === 0) return '';
+    const items = previewTasks.map((t, i) => `
+    <div class="task-item lazy-preview" style="--i:${startIndex + i}; border-left-color: ${t.color}">
+        <div class="task-info">
+        <div class="task-title">${escapeHtml(t.title)}</div>
+        <div class="task-meta">${t.enableVocab ? '[單字學習]' : '[計畫]'} | 負荷: ${fmtLoad(t.weight)} | 預計填充</div>
+        </div>
+    </div>`).join('');
+    return `<div class="lazy-preview-note">預計填充（懶惰填充；還沒排入，到當天才會真正排入，負荷不夠會順延）</div>${items}`;
 }
 
 // 「今天」畫面：等同於原本在日曆點今天會看到的內容
@@ -1170,6 +1213,95 @@ function makePlanTask(s, unit, dateStr) {
     return t;
 }
 
+// ==========================================
+// 懶惰填充
+// ==========================================
+// 啟用後，新增固定間隔計畫時只會排「當天」的計畫，其餘先保留（存在 lazySeries），
+// 每天第一次開啟 App 時才排當天的：
+//   - 當天負荷不夠就留著，等之後有空的日子再放出
+//   - 不同單元的起始，保持「生成間隔」以上（計數器邏輯同 computeUnitOffsets）
+//   - 單字複習仍由 FSRS 依每個單字的記憶狀態安排
+const LAZY_PREVIEW_DAYS = 7;
+
+// v2 = 現在這種「每個單元一個計畫」的懶惰填充；沒有 v2 的舊資料是 v1.4.0 以前的階段式懶惰填充（由遷移處理）
+function isLazySeriesV2(s) { return !!(s && s.v === 2); }
+
+function makeLazyTask(s, unitIdx, dateStr) {
+    return makePlanTask(s, s.units[unitIdx], dateStr);
+}
+
+// 還沒排進日曆的單元數（用在週期計畫管理的進度）
+function lazyRemainingCount(s) {
+    return Math.max(0, (s.units || []).length - (s.next || 0));
+}
+
+// 處理「某一天」：真正填充與預覽共用同一套規則。
+//   list：懶惰填充系列陣列；ctx.load(日期)：該日已有負荷；ctx.place(任務)：排入一個計畫
+function runLazyDay(list, day, ctx) {
+    const active = list.filter(s => s.startDate <= day && s.lastDay !== day);
+    if (active.length === 0) return;
+    const cap = capacities[parseDateStr(day).getDay()];
+    const fits = (w) => !(w > LOAD_EPS) || ctx.load(day) + w <= cap + LOAD_EPS;
+
+    // 1) 計數器往前走。有單元「到期但被留著」時，等有空的那天直接放，不補扣；
+    //    中間隔了好幾天沒開 App 也不補扣成負數，避免一次塞一大堆單元。
+    active.forEach(s => {
+        if (!s.lastDay) return;
+        const elapsed = daysBetweenStr(s.lastDay, day);
+        if (s.delayed) {
+            s.counter = 0;
+        } else {
+            s.counter -= elapsed;
+            if (elapsed > 1 && s.counter < 0) s.counter = 0;
+        }
+    });
+
+    // 2) 新單元：計數器 <= 0 才放；放完計數器加上間隔天數
+    active.forEach(s => {
+        s.delayed = false;
+        while (s.next < s.units.length && s.counter <= COUNTER_EPS) {
+            if (!fits(s.weight || 0)) { s.delayed = true; break; }   // 負荷不夠：留著
+            const idx = s.next++;
+            ctx.place(makeLazyTask(s, idx, day));
+            s.counter += (s.interval || 0);
+        }
+        s.lastDay = day;
+    });
+}
+
+// 真正填充「今天」。每天只處理一次（同一天重複呼叫不會再塞）。回傳這次排入的計畫數。
+function processLazySeries(todayStr = todayString()) {
+    if (lazySeries.length === 0) return 0;
+    let placed = 0;
+    runLazyDay(lazySeries, todayStr, {
+        load: (d) => getPlannedLoad(d),
+        place: (t) => { tasks.push(t); placed++; }
+    });
+    lazySeries = lazySeries.filter(s => s.next < s.units.length);
+    saveLazySeries();
+    if (placed > 0) saveAllData();
+    return placed;
+}
+
+// 預覽：今天之後七天「預計」會填充哪些計畫（不會真的改動資料）。回傳 Map(日期 → 任務陣列)
+function getLazyPreview() {
+    const result = new Map();
+    if (lazySeries.length === 0) return result;
+    const clone = JSON.parse(JSON.stringify(lazySeries));
+    const extra = new Map();   // 預覽中已排入的負荷，讓後面的日子一起考慮
+    const ctx = {
+        load: (d) => getPlannedLoad(d) + (extra.get(d) || 0),
+        place: (t) => {
+            extra.set(t.dueDate, (extra.get(t.dueDate) || 0) + (t.weight || 0));
+            if (!result.has(t.dueDate)) result.set(t.dueDate, []);
+            result.get(t.dueDate).push(t);
+        }
+    };
+    const todayStr = todayString();
+    for (let i = 1; i <= LAZY_PREVIEW_DAYS; i++) runLazyDay(clone, addDaysStr(todayStr, i), ctx);
+    return result;
+}
+
 // 舊版（v1.4.0 以前）資料的遷移：
 //  1) 每個單元的所有階段（1-3-7-14-30）收成「一個」固定間隔計畫（保留最早階段的日期與完成狀態）。
 //  2) 單字依日曆上已完成的階段決定進度：只要這個單元有完成過的階段，單字全部當成「熟」加入 FSRS，
@@ -1200,13 +1332,20 @@ function migrateLegacySchedule() {
 }
 
 function migrateLegacyScheduleCore() {
-    const hasLazy = Array.isArray(lazySeries) && lazySeries.length > 0;
+    // 新版懶惰填充（v2）不動；只有 v1.4.0 以前的階段式懶惰填充要遷移
+    const legacyLazy = (lazySeries || []).filter(s => s && !isLazySeriesV2(s));
+    const keepLazy = (lazySeries || []).filter(isLazySeriesV2);
+    const hasLazy = legacyLazy.length > 0;
     const hasStages = tasks.some(t => t.type === 'periodic' && (t.stage || 1) > 1);
-    if (!hasLazy && !hasStages) { localStorage.removeItem(DB_LAZY); return 0; }
+    if (!hasLazy && !hasStages) {
+        lazySeries = keepLazy;
+        if (keepLazy.length > 0) saveLazySeries(); else localStorage.removeItem(DB_LAZY);
+        return 0;
+    }
 
     // 懶惰填充中「已開始單元」尚未排入的下一階段：最早可排的日期
     const pendingByUnit = new Map();
-    (lazySeries || []).forEach(s => (s.pending || []).forEach(p => {
+    legacyLazy.forEach(s => (s.pending || []).forEach(p => {
         const u = (s.units || [])[p.unitIdx];
         if (!u) return;
         const k = s.groupId + '|' + u.title;
@@ -1272,7 +1411,7 @@ function migrateLegacyScheduleCore() {
     // 懶惰填充中還沒排入的單元：直接排成固定間隔計畫
     const todayStr = todayString();
     const placed = [];
-    (lazySeries || []).forEach(s => {
+    legacyLazy.forEach(s => {
         const rest = (s.units || []).slice(s.next || 0);
         if (rest.length === 0) return;
         const base = parseDateStr(s.startDate && s.startDate > todayStr ? s.startDate : todayStr);
@@ -1285,14 +1424,29 @@ function migrateLegacyScheduleCore() {
         });
     });
     tasks = tasks.concat(placed);
-    lazySeries = [];
-    localStorage.removeItem(DB_LAZY);
+    lazySeries = keepLazy;
+    if (keepLazy.length > 0) saveLazySeries(); else localStorage.removeItem(DB_LAZY);
     saveAllData();
 
     lazyMigrationNote = 'v1.4.0：舊的間隔複習已全部改成固定間隔計畫（每個單元一個計畫）。'
         + (cardCount > 0 ? `依日曆上已完成的階段，${cardCount} 個舊單字已當成「熟」加入 FSRS 複習排程（複習日沿用原本下一階段的日期，目前每天最多 ${cap} 個，超過的順延）。` : '')
         + (placed.length > 0 ? `原本懶惰填充中還沒排入的 ${placed.length} 個單元，已排進日曆。` : '');
     return collapsed + placed.length;
+}
+
+// 舊版從單字庫「建立計畫」建立的單一單元計畫（type: 'periodic'、group_id 以 P_ 開頭）
+// 改用獨立的 'unitplan' 類型，不再佔用「進階工具 > 週期計畫管理」
+function migrateUnitPlansToOwnType() {
+    let changed = false;
+    tasks.forEach(t => {
+        if (t.type === 'periodic' && t.vocabBankId && typeof t.groupId === 'string' && t.groupId.startsWith('P_')) {
+            t.type = 'unitplan';
+            delete t.groupId;
+            delete t.groupName;
+            changed = true;
+        }
+    });
+    return changed;
 }
 
 function saveNewTask() {
@@ -1330,6 +1484,11 @@ function saveNewTask() {
         const intervalRaw = parseFloat(document.getElementById('task-interval').value);
         const interval = (Number.isFinite(intervalRaw) && intervalRaw >= 0) ? intervalRaw : 1;
         const enableVocab = document.getElementById('enable-vocab').checked || false;
+        const enableLazy = document.getElementById('enable-lazy')?.checked || false;
+
+        if (enableLazy && weight > Math.max(...capacities) + LOAD_EPS) {
+            return alert('預估負荷比每週任何一天的負荷上限都大，懶惰填充永遠排不進去。請調高每日負荷上限，或降低預估負荷。');
+        }
 
         let baseDate = parseDateStr(selectedDateStr);
         let groupId = "G_" + Date.now().toString();
@@ -1339,6 +1498,7 @@ function saveNewTask() {
         const createdUnitIds = []; // 本次新建的單元，使用者取消時要還原
         const unitOffsets = computeUnitOffsets(units, interval);   // 每個單元的日期偏移
         const series = { groupId: groupId, groupName: title, color: color, weight: weight, enableVocab: enableVocab, interval: interval };
+        const lazyUnits = [];      // 懶惰填充：所有單元（之後才逐步排入）
 
         for (let u = startUnit; u < startUnit + units; u++) {
             let unitTitle = `${title} ${u}`; // 例如: "N3 核心單字 1"
@@ -1365,11 +1525,35 @@ function saveNewTask() {
                 }
             }
 
+            // 懶惰填充：先不排，只記下單元，之後每天依負荷逐步放出
+            if (enableLazy) {
+                lazyUnits.push({ title: unitTitle, vocabBankId: vocabBankId });
+                continue;
+            }
+
             let target = new Date(baseDate);
             target.setDate(target.getDate() + unitOffsets[u - startUnit]);
             const ds = findAvailableDate(target, weight, newTasks);   // 當天負荷滿了就順延
             if (parseDateStr(ds) > maxDate) maxDate = parseDateStr(ds);
             newTasks.push(makePlanTask(series, { title: unitTitle, vocabBankId: vocabBankId }, ds));
+        }
+
+        if (enableLazy) {
+            lazySeries.push({
+                v: 2,
+                groupId: groupId, groupName: title, color: color, weight: weight,
+                enableVocab: enableVocab, interval: interval, startDate: selectedDateStr,
+                units: lazyUnits, next: 0, counter: 0, delayed: false, lastDay: null
+            });
+            if (createdUnitIds.length > 0) saveVocabBanks();
+            const placedNow = processLazySeries();
+            const startNote = selectedDateStr > todayString() ? `從 ${selectedDateStr} 開始填充，`
+                : (placedNow > 0 ? `今天已排入 ${placedNow} 個計畫，` : '今天的負荷不夠，先保留，');
+            alert(`已建立懶惰填充計畫（共 ${units} 個單元）。${startNote}其餘會每天依負荷逐步放出；接下來七天預計填充的計畫會以虛線框與空心點顯示。`);
+            closeModal('add-modal');
+            saveAndRefresh();
+            if (addTaskOrigin === 'day') openDayModal(selectedDateStr);
+            return;
         }
 
         let twelveMonthsLater = new Date();
@@ -1396,6 +1580,8 @@ function saveNewTask() {
 
 // 這個系列目前的生成間隔文字：有記錄的用精確值，舊計畫沒有記錄就推算（標「約」）
 function getGroupIntervalText(groupId) {
+    const series = lazySeries.find(s => s.groupId === groupId);
+    if (series) return String(series.interval);
     const list = tasks.filter(t => t.type === 'periodic' && t.groupId === groupId);
     const rec = list.find(t => typeof t.interval === 'number');
     if (rec) return String(rec.interval);
@@ -1409,6 +1595,8 @@ function getGroupIntervalText(groupId) {
 
 // 目前的生成間隔（數字）：有記錄的用精確值，舊計畫沒有記錄就用各單元第一個計畫的日期差中位數推算
 function getGroupIntervalValue(groupId) {
+    const series = lazySeries.find(s => s.groupId === groupId);
+    if (series) return series.interval;
     const list = tasks.filter(t => t.type === 'periodic' && t.groupId === groupId);
     const rec = list.find(t => typeof t.interval === 'number');
     if (rec) return rec.interval;
@@ -1424,6 +1612,17 @@ function getGroupIntervalValue(groupId) {
 // 它們會依新間隔重新排日期（最早從明天），已經開始的不動。只改資料，存檔與重畫由呼叫端處理。
 // 回傳空字串表示有改；否則回傳要告訴使用者的說明。
 function applyGroupInterval(groupId, iv) {
+    const series = lazySeries.find(s => s.groupId === groupId);
+    if (series) {
+        if (series.next >= series.units.length) {
+            return '這個系列的單元都已經開始了，生成間隔沒有更改（改了也不會有影響）。其他修改已儲存。';
+        }
+        // 下一個單元還要等的天數，跟著新舊間隔的差一起增減（不會小於 0）
+        if (!series.delayed) series.counter = Math.max(0, series.counter + (iv - series.interval));
+        series.interval = iv;
+        return '';
+    }
+
     const todayStr = todayString();
     const groupTasks = tasks.filter(t => t.type === 'periodic' && t.groupId === groupId && (t.stage || 1) === 1);
     const unstarted = groupTasks.filter(t => !t.isCompleted && t.dueDate > todayStr).sort((a, b) => a.dueDate.localeCompare(b.dueDate));
@@ -1459,6 +1658,100 @@ function applyGroupInterval(groupId, iv) {
     return '';
 }
 
+// ==========================================
+// 即時切換：一般填充 <-> 懶惰填充（週期計畫管理）
+// ==========================================
+function toggleGroupLazy(groupId) {
+    const series = lazySeries.find(s => s.groupId === groupId);
+    const ok = series ? convertLazyToNormal(series) : convertNormalToLazy(groupId);
+    if (!ok) return;
+    saveAndRefresh();
+    openToolsModal();
+}
+
+// 一般 -> 懶惰：今天之後、還沒完成的計畫先從日曆拿掉，變成「還沒排入」，之後每天依負荷逐步放回來。
+// 已完成的、今天以前的計畫不動。
+function convertNormalToLazy(groupId) {
+    const todayStr = todayString();
+    const groupTasks = tasks.filter(t => t.type === 'periodic' && t.groupId === groupId);
+    if (groupTasks.length === 0) return false;
+    const movable = groupTasks.filter(t => !t.isCompleted && t.dueDate > todayStr);
+    if (movable.length === 0) {
+        alert('這個系列在今天之後已經沒有未完成的計畫，不需要改成懶惰填充。');
+        return false;
+    }
+    const weight = movable[0].weight || 0;
+    if (weight > Math.max(...capacities) + LOAD_EPS) {
+        alert('這個系列的預估負荷比每週任何一天的負荷上限都大，懶惰填充永遠排不進去。請先調高每日負荷上限。');
+        return false;
+    }
+    if (!confirm(`改成懶惰填充：今天之後、還沒完成的 ${movable.length} 個計畫會先從日曆拿掉，之後每天依負荷逐步放回來（接下來七天預計的會以虛線顯示）。已完成與今天以前的計畫不受影響。確定嗎？`)) return false;
+
+    const raw = prompt('懶惰填充要用「生成間隔（天）」決定新單元的節奏，可以填 0 或小數：', String(getGroupIntervalValue(groupId)));
+    if (raw === null) return false;
+    const interval = parseFloat(raw);
+    if (!Number.isFinite(interval) || interval < 0) {
+        alert('生成間隔要是 0 或正數。');
+        return false;
+    }
+
+    const movableSet = new Set(movable);
+    const byUnit = new Map();   // 單元標題 -> 該單元的計畫
+    groupTasks.forEach(t => {
+        if (!byUnit.has(t.title)) byUnit.set(t.title, []);
+        byUnit.get(t.title).push(t);
+    });
+
+    const started = [];     // 第一個計畫已經排進日曆（且不會被拿掉）的單元
+    const unstarted = [];
+    byUnit.forEach((list, title) => {
+        const kept = list.filter(t => !movableSet.has(t));
+        const firstDate = list.map(t => t.dueDate).sort()[0] || '';
+        const bankTask = list.find(t => t.vocabBankId);
+        const info = { title: title, vocabBankId: bankTask ? bankTask.vocabBankId : null, firstDate: firstDate };
+        (kept.length > 0 ? started : unstarted).push(info);
+    });
+    started.sort((a, b) => a.firstDate.localeCompare(b.firstDate));
+    unstarted.sort((a, b) => a.firstDate.localeCompare(b.firstDate));
+
+    const units = started.concat(unstarted).map(u => ({ title: u.title, vocabBankId: u.vocabBankId }));
+    const lastStart = started.length > 0 ? started[started.length - 1].firstDate : null;
+    const counter = lastStart ? Math.max(0, interval - daysBetweenStr(lastStart, todayStr)) : 0;
+    const sample = movable[0];
+
+    tasks = tasks.filter(t => !movableSet.has(t));
+    lazySeries.push({
+        v: 2,
+        groupId: groupId, groupName: sample.groupName, color: sample.color, weight: weight,
+        enableVocab: !!sample.enableVocab, interval: interval, startDate: todayStr,
+        units: units, next: started.length, counter: counter, delayed: false,
+        lastDay: todayStr   // 今天的已經排好了，從明天開始逐日填充
+    });
+    return true;
+}
+
+// 懶惰 -> 一般：把還沒排入的單元立刻全部排進日曆（依每日負荷順延，規則和一般填充相同）。
+function convertLazyToNormal(s) {
+    if (!confirm(`改成一般填充：還沒排入的單元（${lazyRemainingCount(s)} 個）會立刻全部排進日曆，依每日負荷順延。確定嗎？`)) return false;
+    const todayStr = todayString();
+    const remaining = lazyRemainingCount(s);
+    const newTasks = [];
+    if (remaining > 0) {
+        const base = parseDateStr(s.startDate > todayStr ? s.startDate : todayStr);
+        const offsets = computeUnitOffsets(remaining, s.interval || 0, s.delayed ? 0 : (s.counter || 0));
+        for (let i = 0; i < remaining; i++) {
+            const target = new Date(base);
+            target.setDate(target.getDate() + offsets[i]);
+            const ds = findAvailableDate(target, s.weight || 0, newTasks);
+            newTasks.push(makePlanTask(s, s.units[s.next + i], ds));
+        }
+        tasks = tasks.concat(newTasks);
+    }
+    tasks.forEach(t => { if (t.type === 'periodic' && t.groupId === s.groupId) t.interval = s.interval; });
+    lazySeries = lazySeries.filter(x => x !== s);
+    return true;
+}
+
 function openToolsModal() {
     const pmList = document.getElementById('periodic-manager-list');
     let groups = {};
@@ -1470,6 +1763,13 @@ function openToolsModal() {
         if (t.isCompleted) groups[t.groupId].completed++;
         }
     });
+
+    // 懶惰填充中、還沒排進日曆的部分也算進系列的總進度
+    lazySeries.forEach(s => {
+        if (!groups[s.groupId]) groups[s.groupId] = { name: s.groupName, total: 0, completed: 0, color: s.color };
+        groups[s.groupId].total += lazyRemainingCount(s);
+        groups[s.groupId].lazy = true;
+    });
     
     const groupKeys = Object.keys(groups);
     if(groupKeys.length === 0) {
@@ -1480,13 +1780,16 @@ function openToolsModal() {
         return `
             <div class="task-item" style="border-left-color: ${g.color}; flex-direction: column; align-items: flex-start; gap: 10px;">
             <div style="display:flex; justify-content:space-between; width:100%;">
-                <span style="font-weight:bold;">${escapeHtml(g.name)}</span>
+                <span style="font-weight:bold;">${escapeHtml(g.name)}${g.lazy ? '（懶惰填充中）' : ''}</span>
                 <span style="font-size:0.8rem; color:var(--sub-text);">總進度: ${g.completed}/${g.total}</span>
             </div>
             <div style="font-size:0.8rem; color:var(--sub-text);">生成間隔：${getGroupIntervalText(gId)}${getGroupIntervalText(gId) === '未知' ? '' : ' 天'}</div>
             ${renderSeriesUnitsHtml(gId)}
             <div style="display:flex; gap:10px; width:100%;">
                 ${iconBtn('pencil', '編輯', `openEditSeries('${gId}')`, { style: 'flex:1; border:1px solid var(--border);' })}
+                ${g.lazy
+                    ? iconBtn('calendarCheck', '改成一般填充', `toggleGroupLazy('${gId}')`, { style: 'flex:1; border:1px solid var(--border);' })
+                    : iconBtn('hourglass', '改成懶惰填充', `toggleGroupLazy('${gId}')`, { style: 'flex:1; border:1px solid var(--border);' })}
                 ${iconBtn('trash', '刪除整個群組', `deletePeriodicGroup('${gId}')`, { cls: 'delete-btn', style: 'flex:1;' })}
             </div>
             </div>
@@ -1511,22 +1814,29 @@ function delayAllTasks() {
         t.dueDate = formatDate(d);
     }
     });
+    // 懶惰填充中還沒排入的部分一起順延：未來的起始日往後一天，下一個單元要等的一天也加回來
+    lazySeries.forEach(s => {
+        if (s.startDate >= todayStr) s.startDate = addDaysStr(s.startDate, 1);
+        if (!s.delayed && s.lastDay) s.counter += 1;
+    });
     saveAndRefresh();
     alert("計畫已全數順延！好好休息。");
 }
 
 function deletePeriodicGroup(groupId) {
     // 刪除週期計畫只會移除行事曆上的任務，單字庫會保留
-    const hasVocab = tasks.some(t => t.groupId === groupId && t.vocabBankId);
+    const hasVocab = tasks.some(t => t.groupId === groupId && t.vocabBankId) || lazySeries.some(s => s.groupId === groupId && s.enableVocab);
     const note = hasVocab ? "\n\n單字庫不會被刪除，如需刪除請到底部的「單字」畫面。" : "";
-    if(!confirm("確定要刪除此週期計畫嗎？(所有與此相關的任務都會移除)" + note)) return;
+    if(!confirm("確定要刪除此週期計畫嗎？(所有與此相關的已排定、未排定任務都會移除)" + note)) return;
     tasks = tasks.filter(t => t.groupId !== groupId);
+    lazySeries = lazySeries.filter(s => s.groupId !== groupId);   // 懶惰填充中還沒排入的部分也一併移除
     saveAndRefresh();
     openToolsModal();
 }
 
 function saveAndRefresh() {
     localStorage.setItem(DB_TASKS, JSON.stringify(tasks));
+    if (typeof saveLazySeries === 'function') saveLazySeries();
     renderCalendar();
     renderToday();
     if (document.getElementById('day-modal').classList.contains('active')) {
@@ -1655,6 +1965,7 @@ async function exportData() {
         capacities: capacities,
         recentColors: recentColors,
         quickPresets: quickPresets,
+        lazySeries: lazySeries, // 懶惰填充中、還沒排入日曆的計畫
         fsrsCards: fsrsCards, // 每個單字的 FSRS 記憶狀態
         fsrsSettings: { retention: getFsrsRetention(), maxInterval: getFsrsMaxInterval(), dailyCap: getFsrsDailyCap(), balance: isFsrsBalanceOn() ? 'on' : 'off', rest: getFsrsRest() },
         vocabBanks_V5: vocabBanks, // 直接打包整個雙層單字庫
@@ -1737,9 +2048,11 @@ function importData(event) {
                 // v1.4.0 以前的備份：舊的階段計畫收成固定間隔計畫，單字依已完成的階段加入 FSRS
                 lazySeries = Array.isArray(data.lazySeries) ? data.lazySeries : [];
                 migrateLegacySchedule();
+                migrateUnitPlansToOwnType();
                 lazyMigrationNote = '';
                 migratedOriginals = [];
                 if (migrationError) { alert('舊資料遷移失敗（備份的資料沒有被改動）：' + migrationError); migrationError = ''; }
+                processLazySeries();   // 備份裡的懶惰填充：排入今天到期的單元
 
                 // 3. 處理主題顏色 
                 if (data.theme) { 
@@ -1804,6 +2117,8 @@ if (savedTheme === 'light') {
 updateThemeButtonText();
 
 migrateLegacySchedule();   // 舊版間隔複習 / 懶惰填充：轉成固定間隔計畫（沒有舊資料就不做事）
+if (migrateUnitPlansToOwnType()) saveAllData();   // 舊的單一單元計畫改成獨立類型
+processLazySeries();       // 懶惰填充：排入今天到期的單元（沒有懶惰填充系列就不做事）
 renderCapacities();
 renderRecentColors();
 renderCalendar();
@@ -1834,6 +2149,7 @@ if (migrationError || lazyMigrationNote) setTimeout(() => {
 // App 放在背景或開著過了換日時間時，「今天」與日曆的標記要跟著換日
 function checkDayRollover() {
     if (todayString() === lastRenderedDate) return;
+    processLazySeries();   // 換日了：懶惰填充排入新的一天到期的單元
     renderCalendar();
     renderToday();
 }
@@ -2070,7 +2386,7 @@ function toggleSeriesUnitsOpen(groupId, open) {
     if (open) expandedSeriesUnits.add(groupId); else expandedSeriesUnits.delete(groupId);
 }
 
-// 系列目前的單元：日曆上有計畫的單元（依第一個計畫的日期排序）
+// 系列目前的單元：日曆上有計畫的單元，加上懶惰填充中還沒排入的單元（依第一個計畫的日期排序）
 function getSeriesUnits(groupId) {
     const byTitle = new Map();
     tasks.filter(t => t.type === 'periodic' && t.groupId === groupId).forEach(t => {
@@ -2079,14 +2395,19 @@ function getSeriesUnits(groupId) {
         if (t.vocabBankId) u.vocabBankId = t.vocabBankId;
         if (t.dueDate < u.first) u.first = t.dueDate;
     });
-    return Array.from(byTitle.values()).sort((a, b) => a.first.localeCompare(b.first));
+    const units = Array.from(byTitle.values()).sort((a, b) => a.first.localeCompare(b.first));
+    const s = lazySeries.find(x => x.groupId === groupId);
+    if (s) (s.units || []).slice(s.next || 0).forEach(u => {
+        if (!byTitle.has(u.title)) units.push({ title: u.title, vocabBankId: u.vocabBankId || null, first: '9999', lazy: true });
+    });
+    return units;
 }
 
 function renderSeriesUnitsHtml(groupId) {
     const units = getSeriesUnits(groupId);
     const rows = units.map((u, i) => `
         <div style="display:flex; align-items:center; gap:8px; padding:4px 0; border-bottom:1px dashed var(--border);">
-            <span style="flex:1; min-width:0; overflow-wrap:anywhere; font-size:0.85rem;">${escapeHtml(u.title)}${u.lazy ? '' : ''}</span>
+            <span style="flex:1; min-width:0; overflow-wrap:anywhere; font-size:0.85rem;">${escapeHtml(u.title)}${u.lazy ? '（尚未排入）' : ''}</span>
             ${iconBtn('trash', '刪除單元', `deleteSeriesUnit('${groupId}', ${i})`, { cls: 'delete-btn' })}
         </div>`).join('');
     return `<details class="scan-adv" style="width:100%;"${expandedSeriesUnits.has(groupId) ? ' open' : ''} ontoggle="toggleSeriesUnitsOpen('${groupId}', this.open)">
@@ -2098,8 +2419,9 @@ function renderSeriesUnitsHtml(groupId) {
 }
 
 function addSeriesUnit(groupId) {
+    const s = lazySeries.find(x => x.groupId === groupId);
     const groupTasks = tasks.filter(t => t.type === 'periodic' && t.groupId === groupId);
-    const sample = groupTasks.find(t => !t.isCompleted) || groupTasks[0];
+    const sample = s || groupTasks.find(t => !t.isCompleted) || groupTasks[0];
     if (!sample) return;
     const units = getSeriesUnits(groupId);
     const groupName = sample.groupName || '';
@@ -2141,22 +2463,29 @@ function addSeriesUnit(groupId) {
         }
     }
 
-    // 排在系列最後一個單元之後隔一個生成間隔（最早今天），當天負荷滿了就順延
-    const todayStr = todayString();
-    const iv = getGroupIntervalValue(groupId);
-    const lastDate = groupTasks.filter(t => (t.stage || 1) === 1).map(t => t.dueDate).sort().pop();
-    let target = todayStr;
-    if (lastDate) {
-        const cand = addDaysStr(lastDate, Math.ceil(iv));
-        if (cand > target) target = cand;
+    let message;
+    if (s) {
+        s.units.push({ title: title, vocabBankId: vocabBankId });   // 懶惰填充：接在最後，之後依負荷逐步放出
+        message = `已新增單元「${title}」，會依每日負荷逐步排入。`;
+    } else {
+        // 排在系列最後一個單元之後隔一個生成間隔（最早今天），當天負荷滿了就順延
+        const todayStr = todayString();
+        const iv = getGroupIntervalValue(groupId);
+        const lastDate = groupTasks.filter(t => (t.stage || 1) === 1).map(t => t.dueDate).sort().pop();
+        let target = todayStr;
+        if (lastDate) {
+            const cand = addDaysStr(lastDate, Math.ceil(iv));
+            if (cand > target) target = cand;
+        }
+        const ds = findAvailableDate(parseDateStr(target), sample.weight || 0, []);
+        tasks.push(makePlanTask(
+            { groupId: groupId, groupName: groupName, color: sample.color, weight: sample.weight || 0, enableVocab: enableVocab, interval: iv },
+            { title: title, vocabBankId: vocabBankId }, ds));
+        message = `已新增單元「${title}」，排在 ${ds}。`;
     }
-    const ds = findAvailableDate(parseDateStr(target), sample.weight || 0, []);
-    tasks.push(makePlanTask(
-        { groupId: groupId, groupName: groupName, color: sample.color, weight: sample.weight || 0, enableVocab: enableVocab, interval: iv },
-        { title: title, vocabBankId: vocabBankId }, ds));
     saveAndRefresh();
     openToolsModal();
-    alert(`已新增單元「${title}」，排在 ${ds}。`);
+    alert(message);
 }
 
 function deleteSeriesUnit(groupId, idx) {
@@ -2166,6 +2495,14 @@ function deleteSeriesUnit(groupId, idx) {
     const reviewTitle = `待複習單字 (${u.title})`;
     tasks = tasks.filter(t => !(t.groupId === groupId && ((t.type === 'periodic' && t.title === u.title) || (t.type === 'vocab_review' && t.title === reviewTitle))));
 
+    const s = lazySeries.find(x => x.groupId === groupId);
+    if (s) {
+        for (let i = s.units.length - 1; i >= 0; i--) {
+            if (s.units[i].title !== u.title) continue;
+            if (i >= s.next) s.units.splice(i, 1);   // 還沒排入：直接拿掉（已排入的保留位置，索引才不會錯）
+        }
+        if (s.next >= s.units.length) lazySeries = lazySeries.filter(x => x !== s);
+    }
     saveAndRefresh();
     openToolsModal();
 }

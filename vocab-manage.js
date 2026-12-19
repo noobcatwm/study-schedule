@@ -1064,6 +1064,125 @@ function saveNewVocabBank() {
     if (skipped > 0) alert(`已新增 ${added} 個單元，另有 ${skipped} 個同名單元已存在而略過。`);
 }
 
+// 在目前的主題底下自由新增一個單元（名稱可自訂，不用照編號規則）
+function addVocabUnitToGroup() {
+    const group = vocabBanks.find(g => g.groupId === currentSelectedGroupId);
+    if (!group) return alert('找不到這個單字庫，請重新開啟。');
+    const units = group.units || [];
+    const groupName = group.groupName || '單字庫';
+
+    // 預設名稱：沿用最後一個單元的編號 +1；沒有編號就用單元數 +1
+    let defName = `${groupName} ${units.length + 1}`;
+    let maxN = -1, prefix = '';
+    units.forEach(u => {
+        const mt = String(u.name || u.title || '').match(/^(.*?)(\d+)\s*$/);
+        if (mt && parseInt(mt[2], 10) > maxN) { maxN = parseInt(mt[2], 10); prefix = mt[1]; }
+    });
+    if (maxN >= 0) defName = prefix + (maxN + 1);
+
+    const input = prompt('新單元的名稱：', defName);
+    if (input === null) return;
+    const name = input.trim();
+    if (!name) return alert('請輸入單元名稱。');
+    if (findUnitByName(name)) return alert('已經有同名的單元了，請換一個名稱。');
+
+    group.units = units;
+    group.units.push({
+        groupId: group.groupId,
+        groupName: groupName,
+        id: crypto.randomUUID ? crypto.randomUUID() : (Date.now().toString() + Math.random().toString()),
+        name: name,
+        words: [],
+        vocabFont: (units[0] && units[0].vocabFont) || 'default'
+    });
+    saveVocabBanks();
+    openVocabUnitsModal(group.groupId);
+}
+
+// 修改單一單元的名稱
+function renameVocabUnit(unitId) {
+    const unit = doubleFind(unitId);
+    if (!unit) return;
+    const oldName = unit.name || unit.title || '';
+    const input = prompt('新的單元名稱：', oldName);
+    if (input === null) return;
+    const name = input.trim();
+    if (!name) return alert('請輸入單元名稱。');
+    if (name === oldName) return;
+    if (findUnitByName(name)) return alert('已經有同名的單元了，請換一個名稱。');
+    unit.name = name;
+    saveVocabBanks();
+    openVocabUnitsModal(currentSelectedGroupId);
+}
+
+// 批次新增單元：可用名稱清單，也可用「前綴 + 數字下界到上界」自動產生
+function openBatchAddVocabUnitsModal() {
+    const group = vocabBanks.find(g => g.groupId === currentSelectedGroupId);
+    if (!group) return alert('找不到這個單字庫，請重新開啟。');
+    const setVal = (id, v) => { const el = document.getElementById(id); if (el) el.value = v; };
+    setVal('vocab-batch-add-names', '');
+    setVal('vocab-batch-prefix', group.groupName || '');
+    setVal('vocab-batch-min', '');
+    setVal('vocab-batch-max', '');
+    openModal('vocab-batch-add-modal');
+}
+
+function saveBatchVocabUnits() {
+    const group = vocabBanks.find(g => g.groupId === currentSelectedGroupId);
+    if (!group) return alert('找不到這個單字庫，請重新開啟。');
+    const val = id => ((document.getElementById(id) || {}).value || '').trim();
+
+    // 1. 名稱清單
+    const raw = (document.getElementById('vocab-batch-add-names') || {}).value || '';
+    const names = raw.split(/\r?\n|[,，、]/).map(s => s.trim()).filter(Boolean);
+
+    // 2. 數字範圍：有填下界或上界就產生「前綴 數字」
+    const minRaw = val('vocab-batch-min');
+    const maxRaw = val('vocab-batch-max');
+    let rangeNames = [];
+    if (minRaw !== '' || maxRaw !== '') {
+        if (minRaw === '' || maxRaw === '') return alert('數字範圍請同時填寫下界和上界。');
+        const min = parseInt(minRaw, 10);
+        const max = parseInt(maxRaw, 10);
+        if (!Number.isInteger(min) || !Number.isInteger(max) || min < 0) return alert('數字下界和上界請輸入 0 以上的整數。');
+        if (max < min) return alert('數字上界不能小於下界。');
+        if (max - min + 1 > 200) return alert('一次最多新增 200 個單元，請縮小範圍。');
+        const prefix = val('vocab-batch-prefix');
+        for (let n = min; n <= max; n++) {
+            rangeNames.push(prefix ? `${prefix} ${n}` : String(n));
+        }
+    }
+
+    const allNames = [...names, ...rangeNames];
+    if (allNames.length === 0) return alert('請輸入單元名稱，或填寫數字範圍。');
+    if (allNames.length > 200) return alert('一次最多新增 200 個單元。');
+
+    group.units = group.units || [];
+    const font = (group.units[0] && group.units[0].vocabFont) || 'default';
+    const seen = new Set();
+    let added = 0;
+    let dup = 0;
+    allNames.forEach(name => {
+        if (seen.has(name) || findUnitByName(name)) { dup++; return; }
+        seen.add(name);
+        group.units.push({
+            groupId: group.groupId,
+            groupName: group.groupName || '單字庫',
+            id: crypto.randomUUID ? crypto.randomUUID() : (Date.now().toString() + Math.random().toString()),
+            name: name,
+            words: [],
+            vocabFont: font
+        });
+        added++;
+    });
+
+    if (added === 0) return alert('這些名稱都已經有同名單元，沒有新增任何單元。');
+    saveVocabBanks();
+    closeModal('vocab-batch-add-modal');
+    openVocabUnitsModal(group.groupId);
+    if (dup > 0) alert(`已新增 ${added} 個單元，另有 ${dup} 個同名單元已存在而略過。`);
+}
+
 // 第二層：某主題底下的單元列表
 function openVocabUnitsModal(groupId) {
     currentSelectedGroupId = groupId;
@@ -1095,9 +1214,10 @@ function openVocabUnitsModal(groupId) {
             row.style.alignItems = 'stretch';
             row.style.gap = '10px';
             row.innerHTML = `
-                <div style="min-width: 0; word-break: normal; overflow-wrap: anywhere;">
+                <div style="min-width: 0; word-break: normal; overflow-wrap: anywhere; display: flex; align-items: center; flex-wrap: wrap; gap: 6px;">
                     <strong>${escapeHtml(displayName)}</strong>
-                    <span style="font-size: 0.85rem; opacity: 0.7; margin-left: 6px; white-space: nowrap;">(${wordCount} 個單字)</span>
+                    <span style="font-size: 0.85rem; opacity: 0.7; white-space: nowrap;">(${wordCount} 個單字)</span>
+                    ${iconBtn('squarePen', '重新命名', `renameVocabUnit('${unit.id}')`, { style: 'flex: none;' })}
                 </div>
                 <div style="display: flex; gap: 8px; align-items: center;">
                     ${movePairHtml(`moveVocabUnit('${unit.id}', -1)`, `moveVocabUnit('${unit.id}', 1)`, ui === 0, ui === units.length - 1)}
