@@ -1268,3 +1268,87 @@ textarea.scan-input { resize: vertical; line-height: 1.4; min-height: 44px; }
 .scan-swatch.on { border-color: var(--text); box-shadow: 0 0 0 2px var(--card-bg), 0 0 0 4px var(--primary); }
 .scan-edit-actions { display: flex; flex-direction: column; gap: 8px; }
 .scan-edit-actions .primary { width: 100%; background: var(--accent); color: #fff; padding: 11px 8px; font-weight: bold; }
+
+
+/* ---------- 展開編輯（v1.3.5）：換行輸入欄的展開按鈕與全螢幕編輯 ---------- */
+.ta-wrap { position: relative; display: block; width: 100%; min-width: 0; }
+.ta-wrap > textarea { padding-right: 36px !important; }
+.ta-expand {
+    position: absolute; top: 4px; right: 4px; width: 26px; height: 26px; padding: 0; z-index: 2;
+    display: flex; align-items: center; justify-content: center; cursor: pointer;
+    border: 1px solid var(--border); border-radius: 6px; opacity: .9;
+    background: color-mix(in srgb, var(--card-bg) 88%, transparent); color: var(--primary-ink);
+}
+.ta-expand svg { width: 14px; height: 14px; display: block; }
+/* 單字列：直排檢視不顯示補充欄，包住它的容器也要跟著隱藏，才不會多出一個空格子 */
+.vocab-row > .ta-wrap { display: none; }
+.layout-stack .vocab-row > .ta-wrap { display: block; }
+
+.ta-full {
+    position: fixed; left: 0; right: 0; z-index: 400;
+    display: flex; flex-direction: column; background: var(--bg);
+}
+.ta-full-bar {
+    display: flex; align-items: center; gap: 10px; padding: 8px 14px;
+    background: var(--card-bg); border-bottom: 1px solid var(--border);
+}
+.ta-full-title { flex: 1; min-width: 0; font-weight: bold; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ta-full textarea {
+    flex: 1; min-height: 0; width: 100%; box-sizing: border-box; resize: none; overflow-y: auto;
+    padding: 14px 14px calc(14px + env(safe-area-inset-bottom, 0px)); border: none; outline: none; border-radius: 0;
+    background: var(--bg); color: var(--text); font-size: 16px; line-height: 1.6;
+    -webkit-user-select: text; user-select: text;
+}
+
+
+/* ---------- v1.4.0：FSRS 單字卡四顆評分按鈕 ---------- */
+.grade-row { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; }
+.grade-btn {
+    display: flex; flex-direction: column; align-items: center; gap: 2px; padding: 10px 2px;
+    border: none; border-radius: 10px; color: #fff; font-weight: bold; cursor: pointer; font-size: .95rem;
+}
+.grade-btn small { font-size: .7rem; font-weight: normal; opacity: .9; min-height: 1em; }
+.grade-btn:active { transform: scale(.95); }
+.grade-btn.g1 { background: var(--exam-red); }
+.grade-btn.g2 { background: #b8720a; }
+.grade-btn.g3 { background: var(--success-green); }
+.grade-btn.g4 { background: var(--primary); }
+body.light-theme .grade-btn.g1, body.light-theme .grade-btn.g3 { color: #fff; }
+
+
+/* ---------- v1.4.0：單字庫列表：每個單字庫一張獨立卡片（單欄 / 雙欄） ---------- */
+#vocab-group-list {
+    background: none; border: none; border-radius: 0; padding: 0;
+    display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px;
+}
+#vocab-group-list.cols-1 { grid-template-columns: minmax(0, 1fr); }
+#vocab-group-list > p { grid-column: 1 / -1; }
+#vocab-group-list .vocab-item-row,
+#vocab-unit-list .vocab-item-row {
+    background: var(--card-bg); border: 1px solid var(--border); border-radius: 12px;
+    padding: 12px; margin-bottom: 0;
+}
+#vocab-group-list .vocab-item-row {
+    flex-direction: column; align-items: stretch; justify-content: flex-start; gap: 10px;
+}
+#vocab-unit-list { display: flex; flex-direction: column; gap: 10px; }
+.vg-info { flex: 1; min-width: 0; word-break: normal; overflow-wrap: anywhere; }
+.vg-actions { display: flex; gap: 6px; align-items: center; }
+.vg-actions .action-btn.ic { min-width: 0; }
+body[data-palette="morandi"] #vocab-group-list .vocab-item-row,
+body[data-palette="morandi"] #vocab-unit-list .vocab-item-row {
+    border-color: color-mix(in srgb, var(--neon) 26%, var(--border));
+    box-shadow: 0 0 12px -6px var(--neon);
+}
+
+
+/* ---------- v1.4.1：日曆格子上的單字複習數、日期輸入 ---------- */
+.fsrs-badge {
+    position: absolute; right: 4px; bottom: 10px; font-size: .62rem; line-height: 1.5; padding: 0 5px;
+    border-radius: 8px; border: 1px solid var(--primary); color: var(--primary-ink); pointer-events: none;
+    background: color-mix(in srgb, var(--primary) 14%, transparent);
+}
+.opt-row input[type="date"] {
+    padding: 6px 8px; border-radius: 6px; background: var(--card-bg); color: var(--text);
+    border: 1px solid var(--border); font-family: inherit; font-size: .9rem; min-width: 0; width: 9.5em;
+}

@@ -153,8 +153,6 @@ function syncVocabModeControls(group) {
     setTgl('vocab-autoflip-btn', group && group.autoFlip);
     setTgl('vocab-autoplay-btn', group && group.autoPlay);
     setTgl('vocab-readingfirst-btn', group && group.readingFirst);
-    setTgl('vocab-unitplanlazy-btn', group && group.unitPlanLazy);
-    if (typeof renderGroupScanPresetSelect === 'function') renderGroupScanPresetSelect(group);
 }
 
 // 點方塊：切到下一檔，到最後一檔再點回「關」
@@ -229,15 +227,6 @@ function changeVocabReadingFirst() {
     const group = vocabBanks.find(g => g.groupId === currentSelectedGroupId);
     if (!group) return;
     group.readingFirst = !group.readingFirst;
-    saveVocabBanks();
-    syncVocabModeControls(group);
-}
-
-// 單元計畫懶惰填充：從這個單字庫的單元建立的單獨計畫，要不要用懶惰填充
-function changeVocabUnitPlanLazy() {
-    const group = vocabBanks.find(g => g.groupId === currentSelectedGroupId);
-    if (!group) return;
-    group.unitPlanLazy = !group.unitPlanLazy;
     saveVocabBanks();
     syncVocabModeControls(group);
 }
@@ -576,6 +565,8 @@ function launchVocabSession(task) {
         return;
     }
 
+    if (typeof fsrsFlush === 'function') fsrsFlush();   // 上一次練習還沒寫入的複習結果
+
     // 單字卡沒開：選擇題 / 聽寫 / 拼寫交給 vocab-quiz.js
     if (!isFlashcardTask(task)) {
         startQuizSession(task);
@@ -601,9 +592,14 @@ function launchVocabSession(task) {
 }
 
 // 單字卡 1 檔 = 全部單字，但受「最大題數」限制：超過就隨機抽這麼多張（待複習單字任務不受限）
+// 舊版「待複習單字」任務與 FSRS 複習不受最大題數限制
+function isUncappedTask(task) {
+    return task.type === 'vocab_review' || task.type === 'fsrs_review';
+}
+
 function limitFlashcardWords(words, task) {
     const max = getGroupMaxQuestions(findGroupByUnitId(task.vocabBankId));
-    if (!max || task.type === 'vocab_review' || words.length <= max) return words;
+    if (!max || isUncappedTask(task) || words.length <= max) return words;
     return shuffleArray(words).slice(0, max);
 }
 
@@ -636,6 +632,7 @@ function showNextWord() {
     }
 
     updateCardDOMContent();
+    updateFlashcardGradeButtons();
 
     const progressEl = document.getElementById('vocab-progress');
     if (progressEl) {
@@ -801,11 +798,25 @@ function renderMeaningsHtml(meanings, vocabFont) {
     ).join('');
 }
 
-function answerVocab(isKnown) {
+// 單字卡四顆評分按鈕下方的小字：按下去之後多久會再複習（FSRS 預估）
+function updateFlashcardGradeButtons() {
+    const s = activeVocabSession;
+    if (!s || s.currentIndex >= s.unlearnedWords.length) return;
+    const pv = (typeof fsrsPreview === 'function') ? fsrsPreview(s.unlearnedWords[s.currentIndex]) : null;
+    [1, 2, 3, 4].forEach(g => {
+        const el = document.getElementById('fc-int-' + g);
+        if (el) el.textContent = pv ? fmtFsrsDays(pv[g]) : '';
+    });
+}
+
+// grade：1 不熟｜2 模糊｜3 熟｜4 很熟（也接受舊的 true / false）
+function answerVocab(arg) {
     const session = activeVocabSession;
     if (!session || session.currentIndex >= session.unlearnedWords.length) return;
 
-    recordWordResult(session.unlearnedWords[session.currentIndex], isKnown);   // 錯題本
+    const grade = (typeof arg === 'boolean') ? (arg ? 3 : 1) : (parseInt(arg, 10) || 3);
+    const isKnown = grade >= 2;
+    recordWordResult(session.unlearnedWords[session.currentIndex], isKnown, grade);   // 錯題本、統計與 FSRS
 
     if (!isKnown) {
         session.unlearnedNext.push(session.unlearnedWords[session.currentIndex]);
@@ -815,7 +826,13 @@ function answerVocab(isKnown) {
 }
 
 // 單字卡模式刷完：把「不熟」的單字交給共用結算
+function exitFlashcardSession() {
+    if (typeof fsrsFlush === 'function') fsrsFlush();
+    closeModal('vocab-flashcard-modal');
+}
+
 function finishVocabSession() {
+    if (typeof fsrsFlush === 'function') fsrsFlush();
     closeModal('vocab-flashcard-modal');
 
     if (!activeVocabSession) return;
@@ -825,7 +842,7 @@ function finishVocabSession() {
     // 從單字庫直接開始的練習：沒有對應計畫，只提示結果
     if (activeVocabSession.practice) {
         alert(unlearnedCount > 0
-            ? `練習完成！有 ${unlearnedCount} 個不熟的單字。（從單字庫開始的練習不會新增待複習單字任務）`
+            ? `練習完成！有 ${unlearnedCount} 個不熟的單字，會在單字複習中提早再出現。`
             : '太棒了！所有單字皆已掌握。');
         return;
     }
@@ -833,12 +850,12 @@ function finishVocabSession() {
     if (!activeVocabSession.taskId) return;
 
     completeVocabTask(activeVocabSession.taskId, activeVocabSession.unlearnedNext, {
-        withMiss: `測驗完成！已自動為 ${unlearnedCount} 個不熟單字新增「待複習單字」任務。`,
-        allGood: '太棒了！所有單字皆已掌握，無須新增待複習卡片！'
+        withMiss: `完成！有 ${unlearnedCount} 個不熟的單字，會在單字複習中提早再出現。`,
+        allGood: '太棒了！所有單字皆已掌握。'
     });
 }
 
-// 共用結算（單字卡 / 選擇題）：原任務標為完成；有沒學會的單字就在當天新增「待複習單字」任務
+// 共用結算（單字卡 / 測驗）：原任務標為完成。不熟的單字不再另外建立任務，改由 FSRS 提早安排複習
 // unlearnedWords 為單字物件陣列；messages.withMiss / messages.allGood 為完成時的提示文字
 function completeVocabTask(taskId, unlearnedWords, messages) {
     const currentTask = tasks.find(t => t.id === taskId);
@@ -852,28 +869,6 @@ function completeVocabTask(taskId, unlearnedWords, messages) {
         if (currentTask.type === 'vocab_review') {
             saveAndRefresh();
             return;
-        }
-
-        if (unlearnedCount > 0) {
-            const baseTitle = currentTask.groupName || currentTask.title.replace(/^待複習單字\s*\((.*)\)$/, '$1');
-
-            tasks.push({
-                id: crypto.randomUUID ? crypto.randomUUID() : (Date.now().toString() + Math.random().toString()),
-                groupId: currentTask.groupId,
-                groupName: baseTitle,
-                type: 'vocab_review',
-                title: `待複習單字 (${currentTask.title})`, // 帶有原單元名稱
-                dueDate: currentTask.dueDate, // 待複習任務排在原任務當天
-                stage: 1,
-                vocabBankId: currentTask.vocabBankId,
-                isVocab: true,
-                unlearnedWords: unlearnedWords.map(w => normalizeWordEntry(w)), // 只有沒學會的單字
-                vocabFont: currentTask.vocabFont,
-                vocabState: 'ready',
-                weight: 0,
-                color: currentTask.color || '#4a90e2',
-                isCompleted: false
-            });
         }
 
         saveAndRefresh(); // 同時刷新日曆、今天畫面與開著的日期視窗
@@ -949,17 +944,33 @@ function openVocabGroupDetail(taskId) {
 // 「單字」畫面 → 單字庫管理（三層：主題 → 單元 → 單字）
 // ------------------------------------------
 
+// 單字庫列表：每個單字庫一張獨立的卡片，可切換單欄 / 雙欄（偏好存在 localStorage）
+const DB_VOCAB_COLS = `vocabCols_${DB_VERSION}`;
+function getVocabCols() { return localStorage.getItem(DB_VOCAB_COLS) === '1' ? 1 : 2; }
+function toggleVocabCols() {
+    localStorage.setItem(DB_VOCAB_COLS, getVocabCols() === 2 ? '1' : '2');
+    renderVocabManager();
+}
+function updateVocabColsButton() {
+    const b = document.getElementById('vocab-cols-btn');
+    if (b) b.textContent = getVocabCols() === 2 ? '單欄' : '雙欄';   // 顯示「按下後會切換成什麼」
+}
+
 // 第一層：主題列表（直接畫在「單字」畫面上，不再是 Modal）
 function renderVocabManager() {
     const listContainer = document.getElementById('vocab-group-list');
     if (!listContainer) return;
     listContainer.innerHTML = '';
     updateWrongBookButton();
+    if (typeof updateFsrsButton === 'function') updateFsrsButton();
     onVocabSearch();
 
     if (vocabBanks.length === 0) {
         listContainer.innerHTML = '<p style="text-align:center; opacity:0.5; padding: 20px 0;">目前沒有任何單字庫</p>';
     }
+
+    listContainer.classList.toggle('cols-1', getVocabCols() === 1);
+    updateVocabColsButton();
 
     vocabBanks.forEach((group, gi) => {
         const unitCount = (group.units || []).length;
@@ -968,14 +979,14 @@ function renderVocabManager() {
         row.className = 'vocab-item-row';
         row.style.setProperty('--i', gi);
         row.innerHTML = `
-            <div style="flex: 1; min-width: 0; margin-right: 10px; word-break: normal; overflow-wrap: anywhere;">
+            <div class="vg-info">
                 <strong>${escapeHtml(group.groupName || '未命名群組')}</strong>
                 <span style="display: block; font-size: 0.85rem; opacity: 0.7;">${unitCount} 個單元，${describeVocabMode(group)}</span>
             </div>
-            <div style="display: flex; gap: 8px; flex-shrink: 0; align-items: center;">
+            <div class="vg-actions">
                 ${movePairHtml(`moveVocabGroup('${group.groupId}', -1)`, `moveVocabGroup('${group.groupId}', 1)`, gi === 0, gi === vocabBanks.length - 1)}
-                ${iconBtn('list', '檢視單元', `openVocabUnitsModal('${group.groupId}')`)}
-                ${iconBtn('trash', '刪除', `deleteVocabGroup('${group.groupId}')`, { cls: 'delete-btn' })}
+                ${iconBtn('list', '檢視單元', `openVocabUnitsModal('${group.groupId}')`, { style: 'flex: 1;' })}
+                ${iconBtn('trash', '刪除', `deleteVocabGroup('${group.groupId}')`, { cls: 'delete-btn', style: 'flex: 1;' })}
             </div>
         `;
         listContainer.appendChild(row);
@@ -1323,9 +1334,10 @@ function saveWrongBook(book) {
     localStorage.setItem(DB_WRONGBOOK, JSON.stringify(book));
 }
 
-function recordWordResult(entry, isCorrect) {
+function recordWordResult(entry, isCorrect, grade) {
     if (!entry || !entry.id) return;
     bumpWordStats(entry, isCorrect);   // 統計頁用：每次作答都累計
+    if (typeof fsrsNote === 'function') fsrsNote(entry, grade || (isCorrect ? 3 : 1));   // FSRS：練習結束時一次寫入
     const book = getWrongBook();
     let e = book[entry.id];
     if (!isCorrect) {

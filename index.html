@@ -49,6 +49,7 @@
     <!-- 今天：原本在日曆點「今天」會看到的內容 -->
     <section class="view active" id="view-today">
       <div class="view-scroll">
+        <div class="today-card" id="today-fsrs" style="margin-bottom: 12px;"></div>
         <div class="today-card">
           <div class="modal-header">
             <div class="modal-title" id="today-date">今天</div>
@@ -95,9 +96,11 @@
     <!-- 單字：原本「進階工具 > 檢視所有單字庫」的內容 -->
     <section class="view" id="view-vocab">
       <div class="view-scroll">
-        <div class="section-title" style="margin-top: 0; display: flex; justify-content: space-between; align-items: center;">
+        <div class="section-title" style="margin-top: 0; display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 8px;">
           <span>所有單字庫</span>
-          <div style="display: flex; gap: 8px;">
+          <div style="display: flex; gap: 8px; flex-wrap: wrap;">
+            <button class="action-btn" id="vocab-cols-btn" onclick="toggleVocabCols()" title="切換單欄 / 雙欄">單欄</button>
+            <button class="action-btn" id="fsrs-btn" onclick="openFsrsModal()">單字複習</button>
             <button class="action-btn" id="wrongbook-btn" onclick="openWrongBookModal()">錯題本</button>
             <button class="action-btn" onclick="openVocabCreateModal()">＋ 新增單字庫</button>
           </div>
@@ -146,18 +149,19 @@
 
       <!-- 1. 快速上手 -->
       <div class="help-page active" data-page="start">
-        <div>這是一個排讀書計畫、同時背單字的工具：計畫會依每天的負荷自動排進日曆，背單字會依遺忘曲線自動安排複習。</div>
+        <div>這是一個排讀書計畫、同時背單字的工具：計畫會依每天的負荷自動排進日曆；背單字則由 FSRS 記憶曲線算法，為每一個單字各自安排複習時間。</div>
 
         <h4>底部四個畫面</h4>
         <ul>
-          <li><b>今天</b>：今天的計畫（含逾期未完成的），可直接打勾、輸入單字、開始背單字或新增計畫。</li>
+          <li><b>今天</b>：最上方是「單字複習」卡片（今天到期的單字），下面是今天的計畫（含逾期未完成的），可直接打勾、輸入單字、開始背單字或新增計畫。</li>
           <li><b>日曆</b>：完整的行事曆，點日期格子可查看、新增或調整那一天。</li>
-          <li><b>單字</b>：管理所有單字庫、搜尋單字、使用錯題本。</li>
-          <li><b>統計</b>：連續完成天數、每週完成率、單字熟悉度、最常答錯的單字。</li>
+          <li><b>單字</b>：管理所有單字庫、搜尋單字、「單字複習」與錯題本。</li>
+          <li><b>統計</b>：本週完成數、每週完成率、單字熟悉度、最常答錯的單字。</li>
         </ul>
 
-        <h4>今天畫面的進度環與連續天數</h4>
-        <div>「今天」畫面上方的圓環顯示今天已完成的計畫比例，旁邊有連續完成天數與今天未完成的負荷。連續天數的算法：有計畫的日子全部完成才算一天；沒有計畫的日子不會中斷也不會計數；今天還沒做完不算中斷，做完才 +1。打勾完成時會有光環與粒子；今天的計畫全部完成時更盛大（關閉「動畫效果」就不會出現）。</div>
+        <h4>今天畫面的進度環</h4>
+        <div>「今天」畫面上方的圓環顯示今天已完成的計畫比例，旁邊有今天未完成的負荷。打勾完成時會有光環與粒子；今天的計畫全部完成時更盛大（關閉「動畫效果」就不會出現）。</div>
+        <div>「換日時間」：在「進階工具」→「外觀」可以設定，例如設成 04:00，就是凌晨四點才換到下一天，在那之前「今天」、日曆標記、逾期都還算前一天（最多可設到 12:00，預設 00:00）。</div>
         <div>最上方的標題列有「說明」、淺色／深色切換、「進階工具」；重大考試的倒數橫幅在每個畫面都會保留。</div>
 
         <h4>主畫面 App 最上方模糊</h4>
@@ -165,11 +169,11 @@
 
         <h4>建議的使用流程</h4>
         <ol>
-          <li>在「今天」按「新增計畫」，任務類型選「間隔複習」，勾選「啟用輔助記憶（背單字）」。</li>
-          <li>第一階段的任務按「輸入單字」，把這個單元的單字輸入進去（可用「批次貼上」一次貼很多）。</li>
-          <li>按「開始」背單字或做測驗。</li>
-          <li>之後的複習階段會自動排在日曆上，到那一天再按「開始」複習。</li>
-          <li>不熟或答錯的單字會自動出現「待複習單字」任務。</li>
+          <li>在「今天」按「新增計畫」，任務類型選「固定間隔計畫」，勾選「啟用輔助記憶（背單字）」，一次建立很多單元的學習計畫。</li>
+          <li>到了某個單元的那一天，按「輸入單字」，把這個單元的單字輸入進去（可用「批次貼上」或「拍照抓單字」）。</li>
+          <li>按「開始」背單字或做測驗，完成後這個計畫就打勾。</li>
+          <li>答過的單字會自動進入 FSRS 複習：每個單字有自己的到期日，到期的單字出現在「今天」畫面最上方的「單字複習」卡片。</li>
+          <li>不熟或答錯的單字，會更早再出現，不需要另外排計畫。</li>
           <li>隔一陣子到「進階工具」匯出備份。</li>
         </ol>
 
@@ -189,14 +193,14 @@
         <ul>
           <li><b>一般讀書</b>：填計畫名稱、預估負荷（Weight）與標籤顏色。預估負荷可以是小數（例如 0.5）或 0，每種任務類型都一樣。</li>
           <li><b>重大考試</b>：設定考試長度（天數）。考試不計入每日負荷，並會顯示在上方的倒數橫幅。</li>
-          <li><b>間隔複習 (1-3-7-14-30)</b>：設定起始單元、新增單元數與生成間隔（天），系統會一次排好每個單元的所有複習階段。也可以勾選「懶惰填充」，改成每天才排當天的計畫（見下方）。</li>
+          <li><b>固定間隔計畫（批次建立）</b>：設定起始單元、新增單元數與生成間隔（天），一次建立很多單元，每個單元一個計畫，相鄰單元相隔固定天數。可勾選「啟用輔助記憶（背單字）」，讓每個單元對應一個單字庫單元。</li>
         </ul>
 
-        <h4>間隔複習的規則</h4>
-        <div>依「艾賓浩斯遺忘曲線」設計。每個單元有 6 個階段：第 1 階段是學習當天，之後依序在隔 1、3、7、14、30 天後各複習一次（每次與上一階段的間隔）。任務上會標示「[階段 N]」。</div>
+        <h4>固定間隔計畫的規則</h4>
+        <div>每個單元只有一個計畫（標示「[計畫]」或「[單字學習]」），不再有 1-3-7-14-30 的固定複習階段；單字的複習改由 FSRS 依每個單字的記憶狀態安排（見「背單字流程」）。更新前建立的舊計畫，會在第一次開啟新版時自動收成每個單元一個計畫（見常見問題）。</div>
 
         <h4>日曆的負荷熱度圖</h4>
-        <div>日曆從今天起，每一天的格子底色代表「還沒完成的負荷 ÷ 當天的負荷上限」：顏色越深越滿，格子底部的小橫條也是同樣的比例；<b>超過上限</b>的日子會有一圈紅色警示光（例如手動排了太多、或調低了上限）。今天之後七天，會把懶惰填充預計排入的計畫一起算進去，一眼就看得出哪天會擠、哪天有空。上限為 0 的日子只要有負荷就視為超載（負荷 0 的計畫不算）。可以在「進階工具」→「外觀」關閉。</div>
+        <div>日曆從今天起，每一天的格子底色代表「還沒完成的負荷 ÷ 當天的負荷上限」：顏色越深越滿，格子底部的小橫條也是同樣的比例；<b>超過上限</b>的日子會有一圈紅色警示光（例如手動排了太多、或調低了上限）。一眼就看得出哪天會擠、哪天有空。上限為 0 的日子只要有負荷就視為超載（負荷 0 的計畫不算）。可以在「進階工具」→「外觀」關閉。</div>
 
         <h4>生成間隔（可以是小數或 0）</h4>
         <div>「生成間隔」是相鄰兩個單元之間隔幾天，可以填 0 或小數。系統用一個「計數器」決定每個單元從哪天開始：計數器一開始是 0；計數器 ≤ 0 就排下一個單元的第一個計畫，並讓計數器加上間隔天數；之後每過一天計數器減 1，減到 ≤ 0 再排下一個單元，直到所有單元都排完。</div>
@@ -206,37 +210,21 @@
           <li>間隔 1.5：單元依序落在第 0、2、3、5、6…天（小數部分會累積，平均下來每 1.5 天一個單元）。</li>
           <li>間隔 0：所有單元的第一個計畫排在同一天。</li>
         </ul>
-        <div>同一單元各階段的排法不變；如果某天負荷已滿，該計畫會順延到下一個有空的日子。</div>
-
-        <h4>懶惰填充</h4>
-        <div>新增「間隔複習」計畫時勾選「懶惰填充」（一般模式與背單字模式都可以用）。一般的排法會一次把整個系列排進日曆；懶惰填充則是<b>只排當天的計畫，其餘先保留</b>，等到那一天才排那一天的。</div>
-        <ul>
-          <li><b>每天填充</b>：每天第一次開啟 App 時，才會把當天的計畫排進日曆。同一天只會處理一次。起始日在未來的話，從起始日那天才開始。</li>
-          <li><b>看負荷力</b>：排入時會把當天已有的計畫一起算進負荷，<b>不管那些計畫有沒有打勾完成</b>（所以完成與否不會影響懶惰填充的結果）。如果當天放不下，這個計畫就先留著，等之後有空的日子再放出。</li>
-          <li><b>間隔不會被擠掉</b>：同一單元的下一階段，一定在實際排入日之後隔 1、3、7、14、30 天或更久；不同單元的第一個計畫之間，也一定保持「生成間隔」以上，不會全部擠在一起。</li>
-          <li><b>優先順序</b>：每天先排已開始單元的複習階段（被留得越久越優先），再排新單元。</li>
-          <li><b>預覽</b>：今天之後七天預計填充的計畫，會在日曆上以<b>空心圓點</b>顯示，點開那一天會看到<b>虛線框</b>的「預計填充」項目。這只是預估，還沒排入，也不能打勾或拖曳；實際結果以當天為準，如果你中途改了負荷或計畫，預覽會跟著變。</li>
-          <li>如果很多天沒開 App，不會補排過去的日子，也不會一次塞很多單元；留著的計畫從今天開始放。</li>
-          <li>「全體未完成計畫順延一天」會連還沒排入的部分一起往後一天；「週期計畫管理」會顯示「懶惰填充中」，並把還沒排入的計畫算進總進度，刪除整個群組時也會一併移除。</li>
-          <li>預估負荷如果比每週任何一天的負荷上限都大，懶惰填充永遠排不進去，新增時會被擋下來。</li>
-          <li><b>更改生成間隔</b>：週期計畫管理的每個系列會顯示目前的生成間隔（沒有記錄的舊計畫會標示「約」，是用現有單元的日期差推算的），按系列的「編輯」就能在「生成間隔」欄修改，一般填充與懶惰填充都可以改。只影響<b>還沒開始的單元</b>，已經開始的不動。一般填充：還沒開始的單元會從最後一個已開始的單元起算，依新間隔重新排（最早從明天）。懶惰填充：下一個單元要等的天數會跟著新舊間隔的差增減。</li>
-          <li><b>隨時切換</b>：進階工具 > 週期計畫管理，每個系列都有「改成懶惰填充／改成一般填充」按鈕。改成懶惰填充時，今天之後、還沒完成的計畫會先從日曆拿掉，之後逐日放回來（會請你確認生成間隔，預設是從現有單元推算）；已完成與今天以前的不受影響。改成一般填充時，還沒排入的計畫會立刻全部排進日曆，依每日負荷順延。</li>
-        </ul>
+        <div>如果某天負荷已滿，該計畫會順延到下一個有空的日子；之後的單元依序接在後面。</div>
 
         <h4>負荷力與自動排程</h4>
-        <div>日曆上方「日」到「六」下面的數字，是你每個星期幾的「每日最大負荷量」，可以直接修改，也可以填小數；改完日曆格子的熱度、七天預覽與「今天」畫面的上限都會馬上更新。自動排程時會看那一天剩下的負荷量，如果滿了，任務就會順延到下一天，讓每天的量都在可負擔範圍內。「懶惰填充」也是靠它判斷當天放不放得下。預估負荷為 0 的計畫不佔空位，一律排在原訂的日子，不會被順延。</div>
+        <div>日曆上方「日」到「六」下面的數字，是你每個星期幾的「每日最大負荷量」，可以直接修改，也可以填小數；改完日曆格子的熱度與「今天」畫面的上限都會馬上更新。自動排程時會看那一天剩下的負荷量，如果滿了，任務就會順延到下一天，讓每天的量都在可負擔範圍內。預估負荷為 0 的計畫不佔空位，一律排在原訂的日子，不會被順延。</div>
 
         <h4>按鈕圖示對照</h4>
         <div>為了不擠，任務與單字庫的操作按鈕改用圖示（電腦上滑鼠停在按鈕上會顯示名稱）：</div>
         <ul>
           <li><span class="ico" data-icon="check"></span> 完成（已完成時變成圈起來的勾，再按一次可取消）</li>
           <li><span class="ico" data-icon="pencil"></span> 編輯（單字庫的單元則是檢視／編輯單字）</li>
-          <li><span class="ico" data-icon="squarePen"></span> 輸入單字（週期計畫第一階段還沒輸入單字時）</li>
+          <li><span class="ico" data-icon="squarePen"></span> 輸入單字（週期計畫的單元還沒輸入單字時）</li>
           <li><span class="ico" data-icon="eye"></span> 檢視單字</li>
           <li><span class="ico" data-icon="play"></span> 開始（單字卡或測驗）</li>
           <li><span class="ico" data-icon="calendarPlus"></span> 建立計畫（單元的複習計畫）</li>
           <li><span class="ico" data-icon="list"></span> 檢視單元（單字庫主題）</li>
-          <li><span class="ico" data-icon="hourglass"></span> 改成懶惰填充，<span class="ico" data-icon="calendarCheck"></span> 改成一般填充（週期計畫管理）</li>
           <li><span class="ico" data-icon="chevronUp"></span><span class="ico" data-icon="chevronDown"></span> 上移、下移（調整單字庫、單元、單字的順序）</li>
           <li><span class="ico" data-icon="plus"></span> 新增意思（在單字列的最右邊）</li>
           <li><span class="ico" data-icon="trash"></span> 刪除，<span class="ico" data-icon="x"></span> 從錯題本移除、刪除單字列</li>
@@ -245,10 +233,10 @@
         <h4>編輯計畫</h4>
         <ul>
           <li><b>一般讀書與考試</b>：在「今天」畫面或日期視窗，計畫旁邊的「編輯」按鈕。開啟的視窗跟「新增計畫」一樣：一般讀書可以改名稱、預估負荷與標籤顏色；考試只能改名稱（每個考試日是獨立的一筆，多天考試要每天各改一次）。任務類型與日期不能改，要換日期請在日期視窗長按拖曳。</li>
-          <li><b>週期計畫</b>：要到「進階工具」→「週期計畫管理」，按系列的「編輯」。可以改計畫名稱、預估負荷、標籤顏色與生成間隔；起始單元、單元數、懶惰填充與輔助記憶不在這裡改（懶惰填充用旁邊的切換按鈕）。</li>
+          <li><b>週期計畫</b>：要到「進階工具」→「週期計畫管理」，按系列的「編輯」。可以改計畫名稱、預估負荷、標籤顏色與生成間隔；起始單元、單元數與輔助記憶不在這裡改。</li>
           <li>改名稱會一併改掉所有單元標題的前綴（例如「N3 單字 1」改成「N2 單字 1」），單字庫裡的單元名稱不會跟著改。</li>
-          <li>改預估負荷只套用在<b>還沒完成</b>的計畫（含懶惰填充還沒排入的部分），已排好的日期不會重排，如果某天因此超過上限，日曆的熱度圖會亮紅色光圈。改標籤顏色會套用到整個系列。</li>
-          <li>改生成間隔的規則見「懶惰填充」裡的「更改生成間隔」，只影響還沒開始的單元。</li>
+          <li>改預估負荷只套用在<b>還沒完成</b>的計畫，已排好的日期不會重排，如果某天因此超過上限，日曆的熱度圖會亮紅色光圈。改標籤顏色會套用到整個系列。</li>
+          <li><b>更改生成間隔</b>：只影響<b>還沒開始的單元</b>（日期在今天之後、還沒完成），它們會從最後一個已開始的單元起算，依新間隔重新排（最早從明天），已經開始的不動。沒有記錄間隔的舊計畫會標示「約」，是用現有單元的日期差推算的。</li>
           <li>已經打勾的一般讀書計畫也可以編輯。</li>
         </ul>
 
@@ -260,6 +248,7 @@
           <li>點日期格子，可查看那一天的計畫、新增、打勾完成或刪除。</li>
           <li>在日期視窗裡長按任務，可以拖到別的日期。（「今天」畫面不能拖曳。）</li>
           <li>已完成的計畫會變淡。</li>
+          <li>格子右下角的「N字」是那天預計要複習的單字數（單字複習），不佔每日負荷。</li>
           <li>日曆可以一直往上或往下滑，沒有月份上限；滑到接近盡頭時會自動接上更多月份。</li>
         </ul>
 
@@ -285,32 +274,51 @@
 
         <h4>順延、清除與系列管理（進階工具）</h4>
         <ul>
-          <li><b>全體未完成計畫順延一天</b>：今天起所有未完成、非考試的計畫往後一天（懶惰填充中還沒排入的部分也一起），適合臨時要休息的日子。</li>
-          <li><b>週期計畫管理</b>：在進階工具最下方，可以編輯、切換填充方式，或直接刪除整個系列；也可以展開「單元」清單隨時新增或刪除單元。</li>
+          <li><b>全體未完成計畫順延一天</b>：今天起所有未完成、非考試的計畫往後一天，適合臨時要休息的日子。（單字複習是依到期日出現，不會被順延。）</li>
+          <li><b>週期計畫管理</b>：在進階工具最下方，可以編輯，或直接刪除整個系列；也可以展開「單元」清單隨時新增或刪除單元。</li>
         </ul>
       </div>
 
       <!-- 3. 背單字流程 -->
       <div class="help-page" data-page="flow">
         <h4>啟用輔助記憶</h4>
-        <div>新增「間隔複習」計畫時勾選「啟用輔助記憶（背單字）」，並選擇顯示字體：預設（思源宋體）或日本字體（Noto Sans JP）。系統會為每個單元建立單字庫單元，名稱是「計畫名稱 單元號」。如果單字庫裡已經有同名的單元，會直接沿用裡面的單字。</div>
+        <div>新增「固定間隔計畫」時勾選「啟用輔助記憶（背單字）」，並選擇顯示字體：預設（思源宋體）或日本字體（Noto Sans JP）。系統會為每個單元建立一個單字庫單元，名稱是「計畫名稱 單元號」。如果單字庫裡已經有同名的單元，會直接沿用裡面的單字。</div>
 
-        <h4>每個階段怎麼做</h4>
+        <h4>學習計畫怎麼做</h4>
         <ul>
-          <li>第一階段的任務一開始只有「輸入單字」。輸入完成後，按鈕變成「檢視／開始／刪除」。</li>
-          <li>之後各階段的任務，使用同一個單元的單字。</li>
+          <li>單元的任務一開始只有「輸入單字」。輸入完成後，按鈕變成「檢視／開始／刪除」。（單元已經有單字時，直接就是「檢視／開始／刪除」。）</li>
           <li><b>檢視</b>只是看單字，不會影響進度。</li>
-          <li><b>開始</b>會依這個單字庫的學習模式進入單字卡或測驗，完成後任務自動標示為完成。中途按「退出」不會結算，任務仍是未完成。</li>
+          <li><b>開始</b>會依這個單字庫的學習模式進入單字卡或測驗，完成後任務自動標示為完成。中途按「退出」不會結算，任務仍是未完成，但已經答過的題目仍會記入複習排程。</li>
         </ul>
 
-        <h4>待複習單字</h4>
-        <div>單字卡按「不熟」、或測驗答錯的單字，結束時會自動在同一天新增一個「待複習單字（單元名）」任務，裡面只有沒學會的單字。按「檢視」複習，看完按「完成」；待複習任務完成後不會再衍生新的任務。</div>
+        <h4>FSRS 單字複習</h4>
+        <div>單字的複習不再是固定的 1、3、7、14、30 天，而是用 FSRS（一種現代的記憶曲線算法）為每個單字各自估計「記憶穩定度」與「難度」：答得順的單字，間隔會越拉越長；常答錯的單字，會更頻繁出現。</div>
+        <ul>
+          <li><b>什麼時候開始排程</b>：任何一次作答（單元任務、從單字庫直接「開始」的練習、錯題本、單字複習）過的單字，都會進入排程，並算出下次複習日。沒答過的單字不會出現在複習裡。</li>
+          <li><b>到期的單字在哪裡</b>：「今天」畫面最上方的「單字複習」卡片，以及「單字」畫面的「單字複習」按鈕。到期的單字依單字庫分組，選一個單字庫開始，會依那個單字庫的學習模式出題（單字卡或選擇題、聽寫、拼寫）。逾期沒複習的單字不會消失，會一直留著，而且排在最前面。</li>
+          <li><b>單字卡的評分</b>：有四顆按鈕「不熟、模糊、熟、很熟」，每顆下面的小字是按下去之後大約多久會再出現。</li>
+          <li><b>測驗的評分</b>：選擇題、拼寫、聽寫答對算「熟」、答錯算「不熟」。同一次練習裡，同一個單字不管答了幾題，只算一次複習，以最差的那一題為準。</li>
+          <li><b>以「日」為單位</b>：到期日是日期，會跟著「換日時間」；隔天一定看得到到期的單字。</li>
+          <li><b>設定</b>：「進階工具」→「單字複習（FSRS）」可以調「目標保留率」（預設 90%，越高越頻繁）、「最大間隔」，以及下面「平衡每天的單字量」的各項功能。也可以重設所有單字的複習進度。</li>
+          <li><b>複習不會建立日曆任務</b>：以前答錯會新增的「待複習單字」任務已經取消，改由 FSRS 提早安排；更新前已經存在的「待複習單字」任務仍可照常使用。</li>
+        </ul>
+
+        <h4>平衡每天的單字量</h4>
+        <ul>
+          <li><b>自動平衡複習日</b>（預設開）：單字答完之後，如果下次複習的間隔在 7 天以上，會在 FSRS 算出的日子前後一點點（約 ±10%，30 天以上 ±5%）挑「那天到期單字最少」的一天，並避開休息日，所以單字不會越積越擠在同幾天。間隔很短（7 天以內）的單字不調整。</li>
+          <li><b>每日複習上限</b>：設定後，每天只會出現這麼多個到期單字，最逾期的優先、一樣逾期就先複習記得比較不牢的；做不完的不會消失，會自動留到隔天。「今天」卡片、日曆與統計預報都會依上限估算。填 0 表示不限制。上限只算「到期」的複習，提前複習與學習新單元不扣額度。</li>
+          <li><b>休息日</b>：可以設定一段日期（或按「今天休息」），那幾天不出現單字複習，到期的單字順延到休息結束後；休息結束後如果積太多，配合每日上限就會逐天消化，或用「重新分配」攤開。</li>
+          <li><b>重新分配複習日</b>：逾期堆積太多、或很多單字擠在同一天時，按一下，所有單字的到期日會依「每天最多 N 個」重新攤開（沒設上限時會問你，單字只會往後挪，不會提前；已經是最逾期的排最前面）。</li>
+          <li><b>提前複習</b>：有空時，在「單字複習」視窗選「1、2、3、7 天內」到期的單字提前做掉（也包含被每日上限或休息日順延的），可以削平之後的高峰。提早複習的單字，記憶穩定度增加得會比準時複習少一點，這是 FSRS 的正常設計。</li>
+          <li><b>看得見每天的量</b>：日曆格子右下角的「N字」是那天預計要複習的單字數（今天起），點開日期視窗最上方也會寫；「統計」頁有未來 7 天的預報。</li>
+        </ul>
 
         <h4>和單字庫保持同步</h4>
         <ul>
-          <li>所有單字都存在「單字」畫面的單字庫。在單字庫修改單字（意思、讀音、補充），待複習單字會跟著更新。</li>
-          <li>從單字庫刪掉的單字，會從待複習單字移除；如果全部都被刪光，那個待複習任務也會一併移除。</li>
-          <li>刪除週期計畫只會移除日曆上的任務，單字庫會保留。</li>
+          <li>所有單字都存在「單字」畫面的單字庫。複習進度依單字編號對應，所以修改單字（意思、讀音、補充、順序）都不會弄丟複習進度。</li>
+          <li>從單字庫刪掉的單字，不會再出現在複習裡。</li>
+          <li>刪除週期計畫只會移除日曆上的任務，單字庫與複習進度會保留。</li>
+          <li>複習進度會包含在備份檔裡（匯出／匯入）。</li>
         </ul>
       </div>
 
@@ -326,7 +334,7 @@
         <div>點單字庫的「檢視單元」。每個單元有三個按鈕：</div>
         <ul>
           <li><b>檢視／編輯</b>：開啟單字清單。</li>
-          <li><b>開始</b>：直接用這個單元練習。這是單純的練習，不會完成任何計畫，也不會新增待複習單字（但答錯仍會記入錯題本）。</li>
+          <li><b>開始</b>：直接用這個單元練習。這是單純的練習，不會完成任何計畫（但作答結果會記入 FSRS 複習排程，答錯也會記入錯題本）。</li>
           <li><b>刪除</b>：刪除這個單元。刪除整個單字庫請按單字庫那一列的「刪除」。</li>
         </ul>
 
@@ -371,7 +379,7 @@
         <h4>學習模式（四個方塊）</h4>
         <div>在「檢視單元」畫面上方設定，每個單字庫各一份。上方四個方塊各代表一種學習方式，方塊上寫著目前的檔位（關、部分、全部、所有），小圓點也會跟著亮；點一下就切到下一檔，到最後一檔再點回「關」。檔位 0、1、2、3 對應「關、部分、全部、所有」（單字卡只有關與開；聽寫的 3 檔標成「全部＋」，目前和 2 完全一樣）。底下三個圓形開關依序是「答題後翻面」（答完題浮現的單字卡直接顯示背面）、「自動播放」（答完一題自動念出來；單字卡翻到背面時念）與「優先念讀音」（有填讀音就念讀音，沒有才念單字），同樣每個單字庫各一份，套用到底下所有單元。四種學習方式可以同時開：單字卡（0、1）、選擇題（0 到 3）、聽寫（0 到 3）、拼寫（0 到 3）。0 代表不出，數字越大題目越多；測驗類型同時開時，題目會完全打散混在一起。</div>
         <ul>
-          <li><b>單字卡</b>：0 關、1 開。開了之後「開始」就只出單字卡（看單字，點卡片翻面看意思、讀音與補充，再按「熟」或「不熟」），其他三個控制器會變暗；關掉之後才能調其他三個。1 = 全部單字，受「最大題數」限制。</li>
+          <li><b>單字卡</b>：0 關、1 開。開了之後「開始」就只出單字卡（看單字，點卡片翻面看意思、讀音與補充，再按「不熟、模糊、熟、很熟」四顆按鈕之一），其他三個控制器會變暗；關掉之後才能調其他三個。1 = 全部單字，受「最大題數」限制。</li>
           <li><b>選擇題</b>（只出有填意思的單字，沒填意思的不出；下面 n 是這種單字的數量，m 是它們的意思總數）：
             <ul>
               <li>1 部分：n 題，一半看單字選意思、一半看意思選單字，每個單字最多出一題。</li>
@@ -389,7 +397,7 @@
             </ul>
           </li>
           <li><b>自動開啟單字卡</b>：選擇題、聽寫、拼寫都調到「關」時，會自動把單字卡打開。反過來，關閉單字卡時如果三個測驗都是 0，會自動把選擇題設成 1。</li>
-          <li><b>最大題數</b>：留空（或 0）是不限制。它只限制「1 部分」的題數（和單字卡的 1），2、3 檔不受影響；選擇題、聽寫、拼寫各自計算。例如設 20，選擇題 1 檔最多 20 題，聽寫 1 檔也最多 20 題。待複習單字任務不受最大題數限制。單字卡超過最大題數時，會隨機抽這麼多張。</li>
+          <li><b>最大題數</b>：留空（或 0）是不限制。它只限制「1 部分」的題數（和單字卡的 1），2、3 檔不受影響；選擇題、聽寫、拼寫各自計算。例如設 20，選擇題 1 檔最多 20 題，聽寫 1 檔也最多 20 題。單字複習與舊版的待複習單字任務不受最大題數限制。單字卡超過最大題數時，會隨機抽這麼多張。</li>
           <li><b>舊設定</b>：更新前選的學習模式會自動換算：選擇題 → 選擇題 3；拼寫 → 拼寫 3；混合 → 選擇題 3 ＋ 拼寫 3；聽寫 → 聽寫 2；單字卡 → 單字卡 1。</li>
           <li>「拼寫內容」（拼單字／拼讀音）與「拼寫難度」在有聽寫或拼寫時才會出現。</li>
         </ul>
@@ -397,8 +405,8 @@
         <h4>新增與刪除單元（所有週期計畫都可以）</h4>
         <ul>
           <li>進階工具 → 週期計畫管理，每個系列都有「單元」清單（點開展開）。</li>
-          <li><b>新增單元</b>：按「＋ 新增單元」，名稱預設是最後一個單元的編號 +1，可以自己改。有開輔助記憶的系列會一併在單字庫建立（或沿用同名的）單元。一般填充的系列會從今天起依負荷排好 6 個階段；懶惰填充的系列則接在後面，之後依負荷逐步放出。</li>
-          <li><b>刪除單元</b>：按單元旁的垃圾桶，會移除這個單元在日曆上所有的計畫與它的待複習單字任務；單字庫不會被刪除。懶惰填充中還沒排入的單元也可以刪。</li>
+          <li><b>新增單元</b>：按「＋ 新增單元」，名稱預設是最後一個單元的編號 +1，可以自己改。有開輔助記憶的系列會一併在單字庫建立（或沿用同名的）單元。新單元會排在最後一個單元之後隔一個生成間隔（最早今天），當天負荷滿了就順延。</li>
+          <li><b>刪除單元</b>：按單元旁的垃圾桶，會移除這個單元在日曆上所有的計畫；單字庫不會被刪除。</li>
         </ul>
 
         <h4>調整順序</h4>
@@ -407,32 +415,33 @@
           <li><b>單字</b>：輸入單字與檢視／編輯單字的畫面中，每一列最右邊有上下箭頭，可以調整這個單字的位置；左邊的編號會跟著重排，按「儲存」之後順序才會寫入單字庫。直排檢視時最右邊是 2×2 的小圖示（上移、新增意思、下移、刪除），橫排檢視時在每張卡片的右上角排成一排。</li>
         </ul>
 
-        <h4>從單元建立複習計畫</h4>
+        <h4>從單元建立學習計畫</h4>
         <ul>
-          <li>在「檢視單元」的每個單元按「建立計畫」，會為這<b>一個單元</b>排定 1、3、7、14、30 天的週期複習（第一次學習，隔 1 天、再隔 3 天、再隔 7 天、再隔 14 天、再隔 30 天，共 6 次）。開啟的視窗跟「新增計畫」一樣，只需要填計畫名稱（預設是單元名稱）、預估負荷與標籤顏色；從今天開始排。</li>
-          <li>建立後它就是一個一般的週期計畫：到「進階工具」→「週期計畫管理」可以編輯、切換填充方式或刪除。刪除計畫不會刪除單字庫。</li>
+          <li>在「檢視單元」的每個單元按「建立計畫」，會為這<b>一個單元</b>建立一個學習計畫（從今天起找有空的日子）。開啟的視窗跟「新增計畫」一樣，只需要填計畫名稱（預設是單元名稱）、預估負荷與標籤顏色。</li>
+          <li>學完之後，單字會自動進入 FSRS 複習，不需要再排後續的複習計畫。</li>
+          <li>建立後它就是一個一般的週期計畫：到「進階工具」→「週期計畫管理」可以編輯或刪除。刪除計畫不會刪除單字庫。</li>
           <li>同一個單元已經有計畫時，再建立會先問你一次，避免重複。</li>
-          <li><b>單元計畫懶惰填充</b>（單字庫頁面最下面的開關，每個單字庫各一份）：關閉時，按下「建立計畫」就把 6 次複習一次排進日曆，哪天負荷滿了就往後挪；開啟時，第一次學習要等今天負荷放得下才排進來，之後每一次複習也各自等到負荷夠才排入，規則與「懶惰填充」一樣。</li>
         </ul>
 
         <h4>統計</h4>
         <ul>
           <li><b>每週完成率</b>：最近 8 週，只算到今天為止到期的計畫（不含考試）。</li>
-          <li><b>單字熟悉度</b>：依連續答對次數分級——還沒測過、學習中（連續答對 0~1 次）、熟悉（2~3 次）、精熟（4 次以上），答錯就從頭算。單字卡的「熟／不熟」、選擇題、拼寫、聽寫都會累計。統計從 v1.4.0 開始累計，之前的作答不會補算。</li>
+          <li><b>單字熟悉度</b>：依 FSRS 估計的記憶穩定度分級——還沒測過、學習中（穩定度 7 天以內）、熟悉（7~30 天）、精熟（30 天以上）。答錯會讓穩定度大幅下降。</li>
+          <li><b>單字複習預報</b>：未來 7 天每天有幾個單字到期（「今天」包含已經逾期的）。</li>
           <li><b>最常答錯</b>：累計答錯次數最多的 10 個單字。</li>
         </ul>
 
         <h4>拼寫難度</h4>
         <ul>
-          <li><b>簡單</b>：依字數給提示。3 字以內顯示第一個字；4 到 6 字顯示頭尾各 1 個字；7 字以上顯示頭尾各 2 個字。</li>
-          <li><b>困難</b>：只顯示頭尾各 1 個字，3 字以內只顯示第一個字。</li>
-          <li>提示後面都會標示字數。難度只影響「拼單字」；「拼讀音」沒有字母提示。</li>
+          <li><b>簡單</b>：依字母數給提示（數字、空格與符號會原樣保留，只有字母變成底線，片語也適用）。3 個字母以內顯示第一個字母；4 到 6 個字母顯示整個片語頭尾各 1 個字母；7 個以上顯示頭尾各 2 個字母。</li>
+          <li><b>困難</b>：只顯示整個片語頭尾各 1 個字母，3 個字母以內只顯示第一個。</li>
+          <li>提示後面都會標示字母數（不含空格與符號）。難度只影響「拼單字」；「拼讀音」沒有字母提示。</li>
           <li>比對答案時，英文不分大小寫，前後空白與全形半形都會忽略。</li>
         </ul>
 
         <h4>答錯與自動翻面</h4>
         <ul>
-          <li>答錯的題目會在幾題之後再出現一次（題目總數 +1），答錯的單字也會加入待複習單字。</li>
+          <li>答錯的題目會在幾題之後再出現一次（題目總數 +1），答錯的單字也會在 FSRS 複習中提早再出現。</li>
           <li><b>答題後自動翻面</b>：開啟後，答完題浮現的單字卡直接是背面（意思、讀音、補充）。</li>
         </ul>
 
@@ -440,7 +449,7 @@
         <ul>
           <li>單字畫面右上角的「錯題本」。選擇題、拼寫答錯，或單字卡按「不熟」，都會累計答錯次數。</li>
           <li>之後同一個單字<b>連續答對 3 次</b>就會自動移出；也可以單個「移除」或整本「清空」。</li>
-          <li>「開始複習」會用錯題本的單字出題，依「錯題最多的那個單字庫」的學習模式出題。這是單純的練習，不會新增待複習任務。</li>
+          <li>「開始複習」會用錯題本的單字出題，依「錯題最多的那個單字庫」的學習模式出題。這是單純的練習，不會完成任何計畫（作答結果仍會記入複習排程）。</li>
           <li>單字庫裡刪掉的單字，會自動從錯題本消失。</li>
         </ul>
       </div>
@@ -474,7 +483,7 @@
 
         <h4>匯出與匯入</h4>
         <ul>
-          <li>「進階工具」→「匯出備份」。備份檔包含計畫（含懶惰填充中還沒排入的部分）、單字庫、錯題本、快捷選擇、每日負荷、常用顏色，以及主題、配色、重點色、字體大小、深淺色模式與單字答題統計。</li>
+          <li>「進階工具」→「匯出備份」。備份檔包含計畫、單字庫、每個單字的 FSRS 複習進度、錯題本、快捷選擇、每日負荷、常用顏色，以及主題、配色、重點色、字體大小、深淺色模式、單字複習設定與單字答題統計。舊版（v1.4.0 以前）的備份可以匯入，會用同樣的方式轉換（見常見問題）。</li>
           <li>iPhone 會跳出分享表單，選「儲存到檔案」，建議存到 iCloud 雲碟，換手機時才找得回來。</li>
           <li>「匯入備份」會用備份檔<b>覆蓋</b>目前的資料，匯入前請先確認。</li>
         </ul>
@@ -502,14 +511,23 @@
         <h4>為什麼計畫被排到比較後面？</h4>
         <div>自動排程時，如果某天的負荷已經滿了，任務會順延到下一個還有空位的日子。可以到日曆上方調高當天的每日最大負荷。</div>
 
-        <h4>懶惰填充的計畫為什麼沒有排進日曆？</h4>
-        <div>懶惰填充只會排「當天」的計畫，而且當天負荷不夠就會先留著。看日曆上的空心圓點與虛線框，可以知道接下來七天預計會放出哪些；更後面的日子要到時候才會算。想讓它放得下，可以調高當天的每日最大負荷。</div>
-
         <h4>日曆格子上的顏色和紅圈是什麼？</h4>
         <div>那是負荷熱度圖：底色越深代表當天的負荷越接近上限，紅色光圈代表超過上限。細節見「計畫與日曆」，也可以在「進階工具」→「外觀」關掉。</div>
 
         <h4>統計頁的單字熟悉度怎麼都是「還沒測過」？</h4>
-        <div>單字統計從 v1.4.0 開始累計，之前的作答沒有紀錄。做幾次單字卡、選擇題、拼寫或聽寫之後就會出現。</div>
+        <div>單字要答過題（單字卡、選擇題、拼寫或聽寫）才會有複習資料。更新到 v1.4.0 之前答過的題沒有 FSRS 紀錄，重新練習一次就會開始排程。</div>
+
+        <h4>單字複習怎麼都沒有單字？</h4>
+        <div>單字要先答過題才會進入排程，而且要等到期日才會出現（答得順的單字，下次可能是幾天、甚至幾週之後）。看「統計」頁的「單字複習預報」，可以知道接下來哪天有單字到期。</div>
+
+        <h4>更新前的舊計畫變成什麼了？</h4>
+        <div>第一次開啟新版時會自動轉換（匯入舊版備份時也一樣）：</div>
+        <ul>
+          <li>每個單元的 1-3-7-14-30 各階段，收成<b>一個</b>固定間隔計畫，保留最早那個階段的日期與完成狀態。</li>
+          <li>日曆上有<b>已完成階段</b>的單元，裡面的單字全部當成「熟」加入 FSRS；穩定度是最後完成的階段到原本下一階段相隔的天數，下次複習日就是原本下一階段的日期（逾期的從今天算起）。遷移時會先問「一天最多複習幾個單字」，超過的會順延到下一天，避免全部擠在同一天。整個單元都完成過的，穩定度 30 天、從最後完成那天起算 30 天後複習。</li>
+          <li>還沒有完成任何階段的單元，單字不會進入複習，等學過再說。</li>
+          <li>懶惰填充中還沒排入的單元，直接排進日曆；已開始單元尚未排入的下一階段，日期當作下次複習日。</li>
+        </ul>
 
         <h4>看不到讀音和補充欄？</h4>
         <div>輸入／編輯單字的視窗在「直排檢視」時只顯示單字與意思，切換成「橫排檢視」就會看到，資料原本就保留著。</div>
@@ -524,7 +542,7 @@
         <div>可以，在日曆點開日期視窗後長按任務拖曳。「今天」畫面不能拖曳。</div>
 
         <h4>測驗做到一半退出會怎樣？</h4>
-        <div>不會結算：任務維持未完成，也不會新增待複習單字。</div>
+        <div>不會結算：任務維持未完成。已經答過的題目仍會記入複習排程。</div>
 
         <h4>連點兩下會放大畫面？</h4>
         <div>這個功能已經關閉。如果更新後還是會放大，把 App 從背景滑掉重開。</div>
@@ -590,6 +608,11 @@
           <span class="opt-ctl"><input type="time" id="dark-from" onchange="setThemeSchedule()"> 到 <input type="time" id="dark-to" onchange="setThemeSchedule()"></span>
         </div>
         <div class="opt-row">
+          <span>換日時間</span>
+          <span class="opt-ctl"><input type="time" id="day-start-input" onchange="setDayStart(this.value)"></span>
+        </div>
+        <div style="font-size: 0.75rem; opacity: 0.65; margin: -2px 0 8px;">設成 04:00，就是凌晨四點才換到下一天；在那之前「今天」仍是前一天。最多可設到 12:00。</div>
+        <div class="opt-row">
           <span>iOS 狀態列</span>
           <select id="statusbar-select" onchange="setStatusBarStyle(this.value)">
             <option value="black">深色</option>
@@ -598,6 +621,43 @@
           </select>
         </div>
         <div id="statusbar-note" style="font-size: 0.75rem; opacity: 0.65; margin: -2px 0 8px;">只影響「加入主畫面」的 App。畫面最上方如果有一塊模糊，選「深色」或「淺色」（不透明）。改完要把 App 從多工畫面完全關掉再打開才會生效。</div>
+      </div>
+
+      <div class="section-title">單字複習（FSRS）</div>
+      <div class="task-list">
+        <div class="opt-row">
+          <span>目標保留率</span>
+          <select id="fsrs-retention-select" onchange="setFsrsRetention(this.value)">
+            <option value="0.8">80%（複習較少）</option>
+            <option value="0.85">85%</option>
+            <option value="0.9">90%（預設）</option>
+            <option value="0.95">95%（複習較多）</option>
+          </select>
+        </div>
+        <div class="opt-row">
+          <span>最大間隔（天）</span>
+          <span class="opt-ctl"><input type="number" id="fsrs-maxint-input" min="1" max="3650" step="1" inputmode="numeric" onchange="setFsrsMaxInterval(this.value)" style="width: 6em; padding: 6px 8px; border-radius: 6px; background: var(--card-bg); color: var(--text); border: 1px solid var(--border);"></span>
+        </div>
+        <div style="font-size: 0.75rem; opacity: 0.65; margin: -2px 0 4px;">保留率是「到期當天還記得的機率」：越高，單字出現得越頻繁。最大間隔是單字最久可以隔幾天才複習。</div>
+        <div class="opt-row">
+          <span>每日複習上限</span>
+          <span class="opt-ctl"><input type="number" id="fsrs-cap-input" min="0" max="9999" step="1" inputmode="numeric" placeholder="0" onchange="setFsrsDailyCap(this.value)" style="width: 6em; padding: 6px 8px; border-radius: 6px; background: var(--card-bg); color: var(--text); border: 1px solid var(--border);"> 個</span>
+        </div>
+        <div style="font-size: 0.75rem; opacity: 0.65; margin: -2px 0 4px;">0 = 不限制。設定後，每天只會出現這麼多個到期單字（最逾期的優先），做不完的自動順延到隔天；日曆與統計的預估也會依上限計算。</div>
+        <label class="switch-row"><span>自動平衡複習日</span><input type="checkbox" id="fsrs-balance-toggle" onchange="setFsrsBalance(this.checked)"></label>
+        <div style="font-size: 0.75rem; opacity: 0.65; margin: -2px 0 4px;">間隔 7 天以上時，在算出來的日期前後一點點（約 ±10%）挑「那天到期單字最少」的一天，避免單字越積越擠。</div>
+        <div class="opt-row" style="flex-wrap: wrap;">
+          <span>休息日</span>
+          <span class="opt-ctl" style="flex-wrap: wrap; justify-content: flex-end;"><input type="date" id="fsrs-rest-from"> ~ <input type="date" id="fsrs-rest-to"></span>
+        </div>
+        <div style="display: flex; gap: 8px;">
+          <button class="action-btn" style="flex: 1;" onclick="addFsrsRest()">新增休息日</button>
+          <button class="action-btn" style="flex: 1;" onclick="addFsrsRestToday()">今天休息</button>
+        </div>
+        <div id="fsrs-rest-list" style="display: flex; flex-direction: column; gap: 6px;"></div>
+        <div style="font-size: 0.75rem; opacity: 0.65; margin: -2px 0 4px;">休息日不會出現單字複習，到期的單字順延到休息結束後。結束日期留空就是只休息一天。</div>
+        <button class="action-btn" onclick="redistributeFsrs()">重新分配複習日（攤開積壓的單字）</button>
+        <button class="action-btn delete-btn" onclick="resetFsrsProgress()">重設所有單字的複習進度</button>
       </div>
 
       <div class="section-title">AI 拍照掃描單字</div>
@@ -665,7 +725,7 @@
 
       <div class="section-title">週期計畫管理 (Series)</div>
       <div style="font-size: 0.8rem; color: var(--sub-text); margin-bottom: 10px;">
-        管理背後自動生成的長跨度任務：可以「編輯」名稱、預估負荷、標籤顏色與生成間隔，隨時在「一般填充」與「懶惰填充」之間切換，或直接刪除超出視窗的計畫。
+        管理批次建立的固定間隔計畫：可以「編輯」名稱、預估負荷、標籤顏色與生成間隔，隨時新增或刪除單元，或直接刪除整個系列。
       </div>
       <div class="task-list" id="periodic-manager-list"></div>
     </div>
@@ -710,7 +770,7 @@
         <select id="task-type" onchange="toggleFormFields()">
           <option value="study">一般讀書</option>
           <option value="exam">重大考試</option>
-          <option value="periodic">間隔複習 (1-3-7-14-30)</option>
+          <option value="periodic">固定間隔計畫（批次建立）</option>
         </select>
       </div>
 
@@ -743,12 +803,6 @@
           <label>生成間隔 (天)</label>
           <input type="number" id="task-interval" value="2" min="0" step="any">
           <div id="interval-hint" style="font-size: 0.75rem; opacity: 0.6; margin-top: 4px;">相鄰單元的間隔，可以填小數（0.5 = 一天排兩個單元）或 0（同一天全部排入）。</div>
-        </div>
-        <div class="form-group" id="periodic-lazy-box" style="margin-top: 15px; padding-top: 10px; border-top: 1px dashed var(--border, #ccc);">
-          <label style="display:flex; align-items:center; gap:8px; cursor:pointer;">
-            <input type="checkbox" id="enable-lazy"> 懶惰填充（每天才排當天的計畫）
-          </label>
-          <div style="font-size: 0.75rem; opacity: 0.6; margin-top: 4px;">只排當天的計畫，其餘先保留，之後每天依負荷力逐步放出；負荷不夠就順延。接下來七天預計填充的計畫會以虛線框顯示。</div>
         </div>
         <div class="form-group" id="periodic-vocab-box" style="margin-top: 15px; padding-top: 10px; border-top: 1px dashed var(--border, #ccc);">
           <label style="display:flex; align-items:center; gap:8px; cursor:pointer;">
@@ -836,7 +890,7 @@
       <!-- 頂部進度與退出按鈕 -->
       <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom: 15px;">
         <span id="vocab-progress" style="font-size:0.85rem; opacity:0.7;">1 / 10</span>
-        <button class="action-btn" onclick="closeModal('vocab-flashcard-modal')">退出</button>
+        <button class="action-btn" onclick="exitFlashcardSession()">退出</button>
       </div>
 
       <div class="progress-track"><div class="progress-fill" id="vocab-progress-fill"></div></div>
@@ -863,10 +917,12 @@
         <button type="button" class="speak-btn" onclick="speakFromCard(event, 'main-flashcard')" aria-label="播放單字發音">🔊</button>
       </div>
 
-      <!-- 底部評分按鈕 (熟 / 不熟) -->
-      <div style="display:flex; gap:15px; justify-content:center;">
-        <button class="action-btn" onclick="answerVocab(false)" style="flex:1; padding:12px; background:var(--exam-red); color:#fff; border-radius:10px; border:none; cursor:pointer; font-weight:bold;">不熟</button>
-        <button class="action-btn" onclick="answerVocab(true)" style="flex:1; padding:12px; background:var(--success-green); color:#fff; border-radius:10px; border:none; cursor:pointer; font-weight:bold;">熟</button>
+      <!-- 底部評分按鈕（FSRS 四級）：小字是按下去之後多久會再複習 -->
+      <div class="grade-row">
+        <button class="grade-btn g1" onclick="answerVocab(1)"><span>不熟</span><small id="fc-int-1"></small></button>
+        <button class="grade-btn g2" onclick="answerVocab(2)"><span>模糊</span><small id="fc-int-2"></small></button>
+        <button class="grade-btn g3" onclick="answerVocab(3)"><span>熟</span><small id="fc-int-3"></small></button>
+        <button class="grade-btn g4" onclick="answerVocab(4)"><span>很熟</span><small id="fc-int-4"></small></button>
       </div>
 
     </div>
@@ -994,11 +1050,10 @@
             <span class="mt-name">拼寫</span><span class="mt-level"></span><span class="mt-dots"></span>
           </button>
         </div>
-        <!-- 最大題數（只限制 1 檔）＋ 單元計畫懶惰填充（從單元建立的單獨計畫是否用懶惰填充）放同一行 -->
+        <!-- 最大題數（只限制 1 檔） -->
         <div class="lv-row">
           <label for="vocab-max-questions">最大題數</label>
           <input type="number" id="vocab-max-questions" min="0" step="1" inputmode="numeric" placeholder="不限" onchange="changeVocabMaxQuestions()" style="flex: none; width: 70px; min-width: 0; padding: 4px 6px; border-radius: 6px; background: var(--bg); color: var(--text); border: 1px solid var(--border);">
-          <div class="tgl-item" style="flex: 1; margin-left: 6px;"><span>單元計畫懶惰填充</span><button type="button" id="vocab-unitplanlazy-btn" class="tgl" role="switch" aria-checked="false" onclick="changeVocabUnitPlanLazy()"></button></div>
         </div>
         <!-- 拼寫內容與難度：只在有聽寫或拼寫時出現 -->
         <div id="vocab-spell-target-row" class="lv-row hidden">
@@ -1025,7 +1080,7 @@
       </div>
 
       <!-- 該主題下的各個 Unit / 任務單元清單 -->
-      <div id="vocab-unit-list" style="flex: 1; overflow-y: auto; margin: 15px 0; border: 1px solid var(--border); border-radius: 8px; padding: 5px 10px;"></div>
+      <div id="vocab-unit-list" style="flex: 1; overflow-y: auto; margin: 15px 0;"></div>
       
       <button class="action-btn" onclick="closeModal('vocab-units-modal')" style="width:100%; margin-top: 5px;">關閉</button>
     </div>
@@ -1223,6 +1278,33 @@
     </div>
   </div>
 
+  <!-- Modal: 單字複習（FSRS 到期的單字，依單字庫分組） -->
+  <div id="fsrs-modal" class="modal-overlay">
+    <div class="modal-content" style="max-width: 560px; width: 90%;">
+      <div class="modal-header">
+        <div class="modal-title">單字複習</div>
+        <button class="close-btn" onclick="closeModal('fsrs-modal')">X</button>
+      </div>
+      <p style="font-size: 0.8rem; opacity: 0.7; margin: 8px 0;">
+        依 FSRS 記憶曲線，每個單字各自有複習日。到期的單字會列在這裡，選一個單字庫開始複習。
+      </p>
+      <div id="fsrs-list" style="display: flex; flex-direction: column; gap: 8px; margin-bottom: 12px;"></div>
+      <div class="section-title" style="margin-top: 6px;">提前複習</div>
+      <p style="font-size: 0.8rem; opacity: 0.7; margin: 4px 0 8px;">有空的時候，可以先複習接下來才會到期（或因為每日上限、休息日而順延）的單字，讓之後的日子輕鬆一點。</p>
+      <div class="opt-row" style="margin-bottom: 8px;">
+        <span>範圍</span>
+        <select id="fsrs-ahead-days" onchange="renderFsrsAheadList()">
+          <option value="1">1 天內到期</option>
+          <option value="2">2 天內到期</option>
+          <option value="3">3 天內到期</option>
+          <option value="7">7 天內到期</option>
+        </select>
+      </div>
+      <div id="fsrs-ahead-list" style="display: flex; flex-direction: column; gap: 8px; margin-bottom: 12px;"></div>
+      <button class="action-btn" onclick="closeModal('fsrs-modal')" style="width: 100%;">關閉</button>
+    </div>
+  </div>
+
   <!-- Modal: 錯題本 -->
   <div id="wrongbook-modal" class="modal-overlay">
     <div class="modal-content" style="max-width: 560px; width: 90%;">
@@ -1242,7 +1324,9 @@
   </div>
 
   <script src="version.js"></script>
+  <script src="fsrs.js"></script>
   <script src="config-state.js"></script>
+  <script src="vocab-fsrs.js"></script>
   <script src="extras.js"></script>
   <script src="main.js"></script>
   <script src="vocab-manage.js"></script>

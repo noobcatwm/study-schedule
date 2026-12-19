@@ -23,7 +23,7 @@
 //   輸入的單字若是「另一個也有同樣意思」的單字（近義詞），拼單字同樣算對（聽寫不接受）。
 // 共通規則
 //   - 題目順序完全隨機。
-//   - 答錯：該單字加入待複習單字，同一題會再插回題目序列
+//   - 答錯：該單字記入 FSRS（會提早複習），同一題會再插回題目序列
 //     （位置在目前題目之後第 5 題到最後一題之後，隨機）。
 //   - 作答後：對的變綠、錯的變紅（選擇題會同時把正確選項標成綠色，
 //     拼寫會顯示正確答案）。題目卡（不可翻面）漸變成一般單字卡
@@ -81,7 +81,7 @@ function getQuizSettings(task) {
     return {
         levels: getGroupLevels(group),                 // { card, choice, dictation, spelling }
         maxQuestions: getGroupMaxQuestions(group),     // 0 = 不限制；只限制 1 檔
-        capExempt: task.type === 'vocab_review',       // 待複習單字任務不砍題數
+        capExempt: isUncappedTask(task),               // 待複習單字 / FSRS 複習任務不砍題數
         spellTarget: getGroupSpellTarget(group),
         spellDifficulty: getGroupSpellDifficulty(group),
         autoFlip: !!(group && group.autoFlip),         // 答題後單字卡自動翻到背面
@@ -353,6 +353,7 @@ function startQuizSession(task) {
 }
 
 function exitQuizSession() {
+    if (typeof fsrsFlush === 'function') fsrsFlush();
     const input = document.getElementById('quiz-spell-input');
     if (input) input.blur();
     activeQuizSession = null;
@@ -360,6 +361,7 @@ function exitQuizSession() {
 }
 
 function finishQuizSession() {
+    if (typeof fsrsFlush === 'function') fsrsFlush();
     closeModal('vocab-quiz-modal');
     const session = activeQuizSession;
     activeQuizSession = null;
@@ -368,14 +370,14 @@ function finishQuizSession() {
     // 從單字庫直接開始的練習：沒有對應計畫，只提示結果
     if (session.practice) {
         alert(session.wrongWords.length > 0
-            ? `練習完成！有 ${session.wrongWords.length} 個單字答錯過。（從單字庫開始的練習不會新增待複習單字任務）`
+            ? `練習完成！有 ${session.wrongWords.length} 個單字答錯過，會在單字複習中提早再出現。`
             : '太棒了！所有題目都答對了。');
         return;
     }
 
     completeVocabTask(session.taskId, session.wrongWords, {
-        withMiss: `測驗完成！已自動為 ${session.wrongWords.length} 個答錯的單字新增「待複習單字」任務。`,
-        allGood: '太棒了！所有題目都答對了，不需要新增待複習單字。'
+        withMiss: `測驗完成！有 ${session.wrongWords.length} 個單字答錯過，會在單字複習中提早再出現。`,
+        allGood: '太棒了！所有題目都答對了。'
     });
 }
 
@@ -397,18 +399,29 @@ function quizOptionHtml(option, question, vocabFont) {
 
 // 題目卡的標題與內容
 // 拼單字的提示（顯示在題目文字的下一行）：
-//   字數 <= 3：第一個字；字數 <= 6：前後各一個字；其餘：前後各兩個字。
-//   中間固定以三個底線代替，後面括號標示字數。例如 international → in___al (13)
-// 困難：只顯示首尾各一個字；字數 <= 3 只顯示第一個字。
+//   只有「字母」會變成底線；數字、空格、符號全部保留（所以片語也能用）。
+//   頭尾提示依整個片語的字母數與位置計算：字母數 <= 3：第一個字母；<= 6：前後各一個；其餘：前後各兩個。
+//   困難：只顯示首尾各一個字母；字母數 <= 3 只顯示第一個。
+//   連續的底線之間插一個極細空格，才數得出有幾個字母。後面括號標示字母數。
+//   例如 look forward to → lo_ _ _ _ _ _ _ _ _ to (13)
 function buildSpellHint(word, difficulty) {
     const chars = Array.from(String(word ?? ''));
-    const len = chars.length;
-    if (len === 0) return '';
+    const isLetter = (c) => /\p{L}/u.test(c);
+    const letterIdx = [];
+    chars.forEach((c, i) => { if (isLetter(c)) letterIdx.push(i); });
+    const len = letterIdx.length;
+    if (len === 0) return chars.join('');
     const hard = (difficulty === 'hard');
     const head = (hard || len <= 6) ? 1 : 2;
     const tail = len <= 3 ? 0 : ((hard || len <= 6) ? 1 : 2);
-    if (len <= head + tail) return `${chars.join('')} (${len})`;   // 沒有可隱藏的字（例如單一字元）
-    return `${chars.slice(0, head).join('')}___${tail > 0 ? chars.slice(len - tail).join('') : ''} (${len})`;
+    if (len <= head + tail) return `${chars.join('')} (${len})`;   // 沒有可隱藏的字母
+    const shown = new Set(letterIdx.slice(0, head).concat(tail > 0 ? letterIdx.slice(len - tail) : []));
+    let out = '';
+    chars.forEach((c, i) => {
+        if (!isLetter(c) || shown.has(i)) { out += c; return; }
+        out += (out.endsWith('_') ? '\u200A' : '') + '_';
+    });
+    return `${out} (${len})`;
 }
 
 function renderQuizCard(q, vocabFont) {

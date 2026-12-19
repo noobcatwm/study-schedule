@@ -20,6 +20,7 @@ const DB_VOCAB_LAYOUT = `vocabLayout_${DB_VERSION}`; // 單字輸入/編輯視�
 const DB_PALETTE = `uiPalette_${DB_VERSION}`; // 配色：morandi(高對比) | soft(柔和)
 const DB_ANIM = `uiAnimations_${DB_VERSION}`;   // 動畫：on | off
 const DB_LAZY = `lazySeries_${DB_VERSION}`;     // 懶惰填充中的週期計畫（還沒排進日曆的部分）
+const DB_DAY_START = `dayStart_${DB_VERSION}`;  // 換日時間（從 00:00 起算的分鐘數，0 = 午夜換日）
 const PALETTES = ['morandi', 'soft'];   // 高對比 | 柔和
 // 舊版的 paper / dusk / book（墨綠紙、靜謐藍紫、書頁）已併入「柔和」
 function normalizePalette(p) {
@@ -27,13 +28,21 @@ function normalizePalette(p) {
     return (p === 'paper' || p === 'dusk' || p === 'book') ? 'soft' : 'morandi';
 }
 
+// 換日時間：例如設成 04:00，凌晨四點前「今天」仍算前一天
+function getDayOffsetMin() {
+  const n = parseInt(localStorage.getItem(DB_DAY_START), 10);
+  return Number.isFinite(n) ? Math.min(720, Math.max(0, n)) : 0;
+}
+// 「App 的現在」：凌晨還沒到換日時間時，仍算前一天
+function appNow() { return new Date(Date.now() - getDayOffsetMin() * 60000); }
+function todayString() { return formatDate(appNow()); }
+
 // 負荷可以是小數或 0：比較時留一點誤差，顯示時去掉浮點數的尾巴（0.1 + 0.2 不會顯示成 0.30000000000000004）
 const LOAD_EPS = 1e-9;
 function fmtLoad(n) {
     const v = Math.round((Number(n) || 0) * 100) / 100;
     return String(v);
 }
-const REVIEW_INTERVALS = [0, 1, 4, 11, 25, 55];
 
 // 舊版 Key (用於向下相容相依性檢查)
 const OLD_DB_TASKS_V4 = 'calendarTasksV4';
@@ -340,7 +349,8 @@ const ICON_PATHS = {
     image:      '<rect width="18" height="18" x="3" y="3" rx="2"/><circle cx="9" cy="9" r="2"/><path d="m21 15-3.1-3.1a2 2 0 0 0-2.8 0L6 21"/>',
     sliders:    '<path d="M20 7h-9"/><path d="M14 17H5"/><circle cx="17" cy="17" r="3"/><circle cx="7" cy="7" r="3"/>',
     chevronUp:  '<path d="m18 15-6-6-6 6"/>',
-    chevronDown:'<path d="m6 9 6 6 6-6"/>'
+    chevronDown:'<path d="m6 9 6 6 6-6"/>',
+    expand:     '<path d="M15 3h6v6"/><path d="m21 3-7 7"/><path d="m3 21 7-7"/><path d="M9 21H3v-6"/>'
 };
 
 function iconSvg(name) {

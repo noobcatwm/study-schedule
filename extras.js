@@ -63,38 +63,20 @@ const WORD_LEVELS = [
     { name: '精熟', color: 'var(--success-green)' }
 ];
 
-// 0 還沒測過 | 1 學習中（連續答對 0~1 次）| 2 熟悉（連續 2~3 次）| 3 精熟（連續 4 次以上）
-function getWordLevel(st) {
-    if (!st || (st.c + st.w) === 0) return 0;
-    if (st.s >= 4) return 3;
-    if (st.s >= 2) return 2;
-    return 1;
+// 0 還沒測過 | 1 學習中（記憶穩定度 7 天以內）| 2 熟悉（7~30 天）| 3 精熟（30 天以上）
+// 穩定度 = FSRS 估計「記憶保留率從 100% 掉到 90%」要幾天；還沒有 FSRS 資料、但答過題的單字算學習中
+function getWordLevel(id, st) {
+    const c = (typeof fsrsCards !== 'undefined') ? fsrsCards[id] : null;
+    if (c && c.reps) return c.s >= 30 ? 3 : (c.s >= 7 ? 2 : 1);
+    if (st && (st.c + st.w) > 0) return 1;
+    return 0;
 }
 
 // ------------------------------------------
-// 連續完成天數 / 今日進度
+// 今日進度
 // ------------------------------------------
 function allTasksOn(dateStr) {
     return tasks.filter(t => t.dueDate === dateStr && t.type !== 'exam');
-}
-
-// 從今天往回數：有計畫的日子全部完成才算一天；沒有計畫的日子不中斷也不計數；
-// 今天還沒做完不算中斷（做完才 +1）。
-function computeStreak(todayStr = formatDate(new Date())) {
-    const dates = tasks.filter(t => t.type !== 'exam' && t.dueDate).map(t => t.dueDate).sort();
-    if (dates.length === 0) return 0;
-    const earliest = dates[0];
-    let streak = 0;
-    let d = todayStr;
-    for (let guard = 0; d >= earliest && guard < 1500; guard++) {
-        const list = allTasksOn(d);
-        if (list.length > 0) {
-            if (list.every(t => t.isCompleted)) streak++;
-            else if (d !== todayStr) break;
-        }
-        d = addDaysStr(d, -1);
-    }
-    return streak;
 }
 
 const RING_R = 26;
@@ -103,13 +85,12 @@ const RING_C = 2 * Math.PI * RING_R;
 function renderTodayStats() {
     const box = document.getElementById('today-stats');
     if (!box) return;
-    const todayStr = formatDate(new Date());
+    const todayStr = todayString();
     const list = allTasksOn(todayStr);
     const total = list.length;
     const done = list.filter(t => t.isCompleted).length;
-    const streak = computeStreak(todayStr);
     const todayDone = total > 0 && done === total;
-    const cap = capacities[new Date().getDay()];
+    const cap = capacities[appNow().getDay()];
     const left = getDailyLoad(todayStr);
 
     // 圓環只建一次，之後只改數值，這樣完成時圓環會順順地跑過去
@@ -124,7 +105,6 @@ function renderTodayStats() {
         </div>
         <div class="today-stats-text">
             <div class="ts-title" id="ts-title"></div>
-            <div class="ts-line" id="ts-streak"></div>
             <div class="ts-line" id="ts-load"></div>
         </div>`;
         box.dataset.ready = '1';
@@ -135,9 +115,6 @@ function renderTodayStats() {
     document.getElementById('ring-text').textContent = total > 0 ? `${done}/${total}` : '—';
     document.getElementById('today-ring').classList.toggle('complete', todayDone);
     document.getElementById('ts-title').textContent = total === 0 ? '今天沒有計畫' : (todayDone ? '今天全部完成！' : `今日進度（還剩 ${total - done} 個）`);
-    document.getElementById('ts-streak').textContent = streak > 0
-        ? `🔥 連續 ${streak} 天${(!todayDone && total > 0) ? '（今天做完就再 +1）' : ''}`
-        : (total > 0 ? '🔥 做完今天的計畫就開始累計連續天數' : '');
     document.getElementById('ts-load').textContent = total > 0 ? `未完成負荷 ${fmtLoad(left)} / 今日上限 ${fmtLoad(cap)}` : '';
 }
 
@@ -206,13 +183,12 @@ function celebrateComplete(task) {
     burstAt(p.x, p.y, 14, 64);
     if (navigator.vibrate) { try { navigator.vibrate(12); } catch (e) { /* 不支援就算了 */ } }
 
-    const todayStr = formatDate(new Date());
+    const todayStr = todayString();
     const list = allTasksOn(todayStr);
     if (list.length > 0 && list.every(t => t.isCompleted)) {
         const w = window.innerWidth;
         [0.25, 0.5, 0.75].forEach((f, i) => setTimeout(() => burstAt(w * f, window.innerHeight * 0.32, 22, 110), i * 160));
-        const streak = computeStreak(todayStr);
-        showToast(streak > 1 ? `今天全部完成！連續 ${streak} 天` : '今天全部完成！');
+        showToast('今天全部完成！');
     }
 }
 
@@ -227,7 +203,7 @@ function weekStartStr(dateStr) {
 function renderStats() {
     const root = document.getElementById('stats-root');
     if (!root) return;
-    const todayStr = formatDate(new Date());
+    const todayStr = todayString();
 
     // ---- 每週完成率（最近 8 週；只算到今天為止到期的計畫）----
     const thisWeek = weekStartStr(todayStr);
@@ -251,7 +227,7 @@ function renderStats() {
         totalWords++;
         existing.add(w.id);
         const st = stats[w.id];
-        levelCounts[getWordLevel(st)]++;
+        levelCounts[getWordLevel(w.id, st)]++;
         if (st) { sumC += st.c; sumW += st.w; }
     })));
     const accuracy = (sumC + sumW) > 0 ? Math.round(sumC / (sumC + sumW) * 100) : null;
@@ -265,12 +241,17 @@ function renderStats() {
         .filter(x => x.found);
     const maxWrong = wrongTop.length > 0 ? wrongTop[0].st.w : 1;
 
+    // ---- 複習預報（未來 7 天每天有幾個單字到期）----
+    const fc = (typeof getFsrsForecast === 'function') ? getFsrsForecast(7) : [];
+    const fcMax = Math.max(1, ...fc.map(x => x.count));
+    const fcTotal = fc.reduce((n, x) => n + x.count, 0);
+
     const pct = (r) => r === null ? '—' : Math.round(r * 100) + '%';
     const fmtWeek = (ws) => { const d = parseDateStr(ws); return `${d.getMonth() + 1}/${d.getDate()}`; };
 
     const tiles = `
     <div class="stat-tiles">
-        <div class="stat-tile"><div class="st-num">${computeStreak(todayStr)}</div><div class="st-label">連續完成天數</div></div>
+        <div class="stat-tile"><div class="st-num">${cur.done}/${cur.total}</div><div class="st-label">本週完成數</div></div>
         <div class="stat-tile"><div class="st-num">${pct(cur.rate)}</div><div class="st-label">本週完成率</div></div>
         <div class="stat-tile"><div class="st-num">${totalWords}</div><div class="st-label">單字總數</div></div>
         <div class="stat-tile"><div class="st-num">${accuracy === null ? '—' : accuracy + '%'}</div><div class="st-label">答題正確率</div></div>
@@ -309,9 +290,18 @@ function renderStats() {
         <div class="stat-note">只計算到今天為止到期的計畫（不含考試）；最右邊是本週。</div>
     </div>
     <div class="stat-card">
+        <div class="stat-card-title">單字複習預報（未來 7 天）</div>
+        ${fcTotal > 0 ? `<div class="chart-bars" style="height:120px;">${fc.map((x, i) => `<div class="bar-col ${i === 0 ? 'current' : ''}">
+            <div class="bar-val">${x.count}</div>
+            <div class="bar-track"><i style="height:${x.count ? Math.max(4, Math.round(x.count / fcMax * 100)) : 0}%; --d:${i * 50}ms"></i></div>
+            <div class="bar-label">${i === 0 ? '今天' : fmtWeek(x.date)}</div>
+        </div>`).join('')}</div>` : '<div class="stat-empty">未來 7 天沒有到期的單字。</div>'}
+        <div class="stat-note">「今天」包含已經逾期、還沒複習的單字；已套用每日上限與休息日（做不完的會順延到隔天）。</div>
+    </div>
+    <div class="stat-card">
         <div class="stat-card-title">單字熟悉度</div>
         ${totalWords > 0 ? `<div class="stack-bar">${stack}</div><div class="stat-legend">${legend}</div>` : '<div class="stat-empty">還沒有單字。</div>'}
-        <div class="stat-note">依連續答對次數分級：2 次以上算熟悉、4 次以上算精熟；答錯就從頭算。統計從這個版本開始累計。</div>
+        <div class="stat-note">依 FSRS 估計的記憶穩定度分級：7 天以上算熟悉、30 天以上算精熟；答錯會讓穩定度大幅下降。</div>
     </div>
     <div class="stat-card">
         <div class="stat-card-title">最常答錯的單字</div>
@@ -495,7 +485,19 @@ function setThemeSchedule() {
     applyAutoTheme();
 }
 
+// 換日時間（進階工具）：設定後「今天」、日曆、懶惰填充都依它換日
+function setDayStart(v) {
+    const m = /^(\d\d):(\d\d)$/.exec(v || '');
+    const min = m ? Math.min(720, +m[1] * 60 + +m[2]) : 0;
+    if (min === 0) localStorage.removeItem(DB_DAY_START);
+    else localStorage.setItem(DB_DAY_START, String(min));
+    syncAppearanceExtraControls();
+    saveAndRefresh();
+}
+
 function syncAppearanceExtraControls() {
+    const ds = document.getElementById('day-start-input');
+    if (ds) { const m = getDayOffsetMin(); ds.value = String(Math.floor(m / 60)).padStart(2, '0') + ':' + String(m % 60).padStart(2, '0'); }
     const mode = getThemeMode();
     const modeSel = document.getElementById('theme-mode-select');
     if (modeSel) modeSel.value = mode;
