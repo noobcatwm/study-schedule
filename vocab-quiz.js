@@ -336,6 +336,7 @@ function startQuizSession(task) {
     activeQuizSession = {
         taskId: task.id,
         practice: !!task.isPractice,
+        noFsrs: !!task.noFsrs,
         autoFlip: settings.autoFlip,
         autoPlay: settings.autoPlay,
         readingFirst: settings.readingFirst,
@@ -581,7 +582,7 @@ function showQuizQuestion() {
 function finishQuizAnswer(q, isCorrect) {
     const s = activeQuizSession;
 
-    recordWordResult(q.entry, isCorrect);   // 錯題本：答錯累計、連續答對後移出
+    recordWordResult(q.entry, isCorrect, undefined, s.noFsrs);   // 錯題本：答錯累計、連續答對後移出
 
     if (!isCorrect) {
         // 單字加入待複習（每個單字只記一次）

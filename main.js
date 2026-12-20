@@ -1752,6 +1752,22 @@ function convertLazyToNormal(s) {
     return true;
 }
 
+// 進階工具：依大標題分頁（外觀／單字複習／AI 掃描／全域操作／週期計畫）
+function setToolsTab(tab) {
+    const modal = document.getElementById('tools-modal');
+    if (!modal) return;
+    modal.querySelectorAll('.tools-tab').forEach(btn => {
+        btn.classList.toggle('active', btn.dataset.tab === tab);
+    });
+    modal.querySelectorAll('.tools-panel').forEach(panel => {
+        panel.classList.toggle('active', panel.dataset.tab === tab);
+    });
+    const content = modal.querySelector('.modal-content');
+    if (content) content.scrollTop = 0;
+    // 切到 AI 掃描頁時，把已儲存的 Key 與提示詞帶進輸入框
+    if (tab === 'scan' && typeof refreshToolsScanSettings === 'function') refreshToolsScanSettings();
+}
+
 function openToolsModal() {
     const pmList = document.getElementById('periodic-manager-list');
     let groups = {};
@@ -1800,6 +1816,8 @@ function openToolsModal() {
     updateBackupInfo();
     updateShowOverdueButton();
     if (typeof syncFsrsSettingsControls === 'function') syncFsrsSettingsControls();
+    if (typeof refreshToolsScanSettings === 'function') refreshToolsScanSettings();
+    setToolsTab('appearance');
     openModal('tools-modal');
 }
 

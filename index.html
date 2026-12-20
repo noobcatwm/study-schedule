@@ -612,7 +612,15 @@
         <button class="close-btn" onclick="closeModal('tools-modal')">X</button>
       </div>
       
-      <div class="section-title" style="margin-top: 0;">外觀</div>
+      <div class="tools-tabs" id="tools-tabs" role="tablist">
+        <button type="button" class="tools-tab active" data-tab="appearance" onclick="setToolsTab('appearance')">外觀</button>
+        <button type="button" class="tools-tab" data-tab="fsrs" onclick="setToolsTab('fsrs')">單字複習</button>
+        <button type="button" class="tools-tab" data-tab="scan" onclick="setToolsTab('scan')">AI 掃描</button>
+        <button type="button" class="tools-tab" data-tab="global" onclick="setToolsTab('global')">全域操作</button>
+        <button type="button" class="tools-tab" data-tab="series" onclick="setToolsTab('series')">週期計畫</button>
+      </div>
+
+      <div class="tools-panel active" data-tab="appearance">
       <div class="task-list">
         <div class="palette-picker" id="palette-picker">
           <button class="palette-opt" data-palette="morandi" onclick="setPalette('morandi')"><span class="pal-dots"><i></i><i></i><i></i></span>高對比</button>
@@ -660,7 +668,9 @@
         <div id="statusbar-note" style="font-size: 0.75rem; opacity: 0.65; margin: -2px 0 8px;">只影響「加入主畫面」的 App。畫面最上方如果有一塊模糊，選「深色」或「淺色」（不透明）。改完要把 App 從多工畫面完全關掉再打開才會生效。</div>
       </div>
 
-      <div class="section-title">單字複習（FSRS）</div>
+      </div>
+
+      <div class="tools-panel" data-tab="fsrs">
       <div class="task-list">
         <div class="opt-row">
           <span>目標保留率</span>
@@ -697,7 +707,9 @@
         <button class="action-btn delete-btn" onclick="resetFsrsProgress()">重設所有單字的複習進度</button>
       </div>
 
-      <div class="section-title">AI 拍照掃描單字</div>
+      </div>
+
+      <div class="tools-panel" data-tab="scan">
       <div class="form-group" style="margin-bottom: 8px;">
         <label>Google Gemini API Key</label>
         <div style="display: flex; gap: 8px;">
@@ -738,7 +750,9 @@
         </div>
       </details>
 
-      <div class="section-title">全域操作</div>
+      </div>
+
+      <div class="tools-panel" data-tab="global">
       <div class="task-list">
         <button class="primary-btn tool-btn tool-export" style="margin-bottom: 5px;" onclick="exportData()">
           匯出備份 (下載設定檔)
@@ -760,11 +774,14 @@
         
       </div>
 
-      <div class="section-title">週期計畫管理 (Series)</div>
+      </div>
+
+      <div class="tools-panel" data-tab="series">
       <div style="font-size: 0.8rem; color: var(--sub-text); margin-bottom: 10px;">
         管理批次建立的固定間隔計畫：可以「編輯」名稱、預估負荷、標籤顏色與生成間隔，隨時新增或刪除單元，或直接刪除整個系列。
       </div>
       <div class="task-list" id="periodic-manager-list"></div>
+      </div>
     </div>
   </div>
 

@@ -570,9 +570,26 @@ if ('serviceWorker' in navigator && /^https?:$/.test(location.protocol)) {
 })();
 
 // ==========================================
+// 標題列是 fixed，把它的高度寫進 --hdr-h，下面的內容才不會被蓋住。
+// 高度會變（考試倒數橫幅、字體大小、旋轉），所以用 ResizeObserver 跟著量。
+// ==========================================
+(function syncHeaderHeight() {
+    const header = document.querySelector('.header-area');
+    if (!header) return;
+    const apply = () => {
+        const h = Math.round(header.getBoundingClientRect().height);
+        document.documentElement.style.setProperty('--hdr-h', h + 'px');
+    };
+    if (window.ResizeObserver) new ResizeObserver(apply).observe(header);
+    window.addEventListener('resize', apply);
+    window.addEventListener('orientationchange', () => setTimeout(apply, 120));
+    apply();
+})();
+
+// ==========================================
 // iOS 主畫面 App 的狀態列樣式（apple-mobile-web-app-status-bar-style）
 //   black 深色不透明（預設）| default 淺色不透明 | translucent 透明（內容延伸到狀態列下面）
-// 透明時 iOS 會在畫面最上方加一層系統的模糊效果；不透明時頁面從狀態列下面開始，不會有那一層。
+// iOS 26/27 會在畫面最上方蓋一層系統模糊，只有不透明、固定、滿版的標題列能讓它消失（見 style.css 的 .header-area）。
 // 這個設定 iOS 通常在啟動 App 時才讀，所以改完要完全關掉再開。
 // ==========================================
 const DB_STATUSBAR = 'statusBarStyle_V5';

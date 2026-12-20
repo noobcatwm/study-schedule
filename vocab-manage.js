@@ -555,7 +555,8 @@ function startVocabUnitSession(unitId) {
         const el = document.getElementById(id);
         if (el) document.body.appendChild(el);
     });
-    launchVocabSession({ id: null, isPractice: true, type: 'practice', vocabBankId: unit.id });
+    // noFsrs：從單字庫直接按「開始」的練習，不寫入 FSRS 複習排程
+    launchVocabSession({ id: null, isPractice: true, type: 'practice', vocabBankId: unit.id, noFsrs: true });
 }
 
 function launchVocabSession(task) {
@@ -579,6 +580,7 @@ function launchVocabSession(task) {
     activeVocabSession = {
         taskId: task.id,
         practice: !!task.isPractice,
+        noFsrs: !!task.noFsrs,
         autoPlay: !!(speakGroup && speakGroup.autoPlay),           // 翻到背面時自動播放
         readingFirst: !!(speakGroup && speakGroup.readingFirst),   // 優先念讀音
         unlearnedWords: limitFlashcardWords(ensureUpgradedWords(wordsList), task),
@@ -816,7 +818,7 @@ function answerVocab(arg) {
 
     const grade = (typeof arg === 'boolean') ? (arg ? 3 : 1) : (parseInt(arg, 10) || 3);
     const isKnown = grade >= 2;
-    recordWordResult(session.unlearnedWords[session.currentIndex], isKnown, grade);   // 錯題本、統計與 FSRS
+    recordWordResult(session.unlearnedWords[session.currentIndex], isKnown, grade, session.noFsrs);   // 錯題本、統計與 FSRS
 
     if (!isKnown) {
         session.unlearnedNext.push(session.unlearnedWords[session.currentIndex]);
@@ -1456,10 +1458,10 @@ function saveWrongBook(book) {
     localStorage.setItem(DB_WRONGBOOK, JSON.stringify(book));
 }
 
-function recordWordResult(entry, isCorrect, grade) {
+function recordWordResult(entry, isCorrect, grade, skipFsrs) {
     if (!entry || !entry.id) return;
     bumpWordStats(entry, isCorrect);   // 統計頁用：每次作答都累計
-    if (typeof fsrsNote === 'function') fsrsNote(entry, grade || (isCorrect ? 3 : 1));   // FSRS：練習結束時一次寫入
+    if (!skipFsrs && typeof fsrsNote === 'function') fsrsNote(entry, grade || (isCorrect ? 3 : 1));   // FSRS：練習結束時一次寫入
     const book = getWrongBook();
     let e = book[entry.id];
     if (!isCorrect) {
