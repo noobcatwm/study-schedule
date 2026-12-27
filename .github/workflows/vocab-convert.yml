@@ -1,0 +1,32 @@
+name: Convert vocabulary Level 3-4 to JSON
+
+on:
+  push:
+    paths:
+      - "vocab-convert/**"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  convert:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Build JSON
+        run: python3 vocab-convert/build_level_3_4_json.py --source-dir vocab-convert --output-dir vocab-convert/out
+      - name: Commit output
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add vocab-convert/out
+          if git diff --cached --quiet; then
+            echo "No new output"
+            exit 0
+          fi
+          git commit -m "Generate Level 3-4 vocabulary JSON [skip ci]"
+          git push
