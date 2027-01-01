@@ -1097,6 +1097,10 @@ function switchView(name) {
 
     document.getElementById('bottom-nav').style.setProperty('--idx', VIEWS.indexOf(name));
 
+    // 切換分頁時回到頂端，避免被固定標題列遮住上面的按鈕
+    const activeScroll = document.querySelector('#view-' + name + ' .view-scroll');
+    if (activeScroll) activeScroll.scrollTop = 0;
+
     if (name === 'today') { staggerIn(document.getElementById('today-task-list')); renderToday(); }
     if (name === 'vocab' && typeof renderVocabManager === 'function') {
         staggerIn(document.getElementById('vocab-group-list'));

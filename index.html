@@ -6,8 +6,7 @@
   <title>讀書計畫</title>
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link href="https://fonts.googleapis.com/css2?family=Noto+Serif+TC:wght@400;500;600;700&display=swap" rel="stylesheet">
-  <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+JP:wght@400;500;700&family=Noto+Serif+TC:wght@400;500;600;700&display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght@400;500;700&family=Noto+Sans+JP:wght@400;500;700&family=Noto+Serif+TC:wght@400;500;600;700&display=swap" rel="stylesheet">
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-title" content="讀書計畫">
@@ -41,6 +40,8 @@
         } catch (x) { /* 沒辦法顯示就算了 */ }
       }
       window.addEventListener('error', function (e) {
+        // 第三方腳本（例如 Cloudflare 統計）的跨來源錯誤只有 "Script error."，不影響使用，不要跳橫幅遮住畫面
+        if (!e.filename && (e.message === 'Script error.' || /^Script error\.?$/.test(e.message || ''))) return;
         show((e.message || '') + '\n' + String(e.filename || '').split('/').pop() + ':' + (e.lineno || ''));
       });
       window.addEventListener('unhandledrejection', function (e) { show(String((e.reason && e.reason.message) || e.reason)); });
@@ -117,16 +118,13 @@
     <!-- 單字：原本「進階工具 > 檢視所有單字庫」的內容 -->
     <section class="view" id="view-vocab">
       <div class="view-scroll">
-        <div class="section-title" style="margin-top: 0; display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 8px;">
-          <span>所有單字庫</span>
-          <div style="display: flex; gap: 8px; flex-wrap: wrap;">
-            <button class="action-btn" id="vocab-cols-btn" onclick="toggleVocabCols()" title="切換單欄 / 雙欄">單欄</button>
-            <button class="action-btn" id="fsrs-btn" onclick="openFsrsModal()">單字複習</button>
-            <button class="action-btn" id="wrongbook-btn" onclick="openWrongBookModal()">錯題本</button>
-            <button class="action-btn" onclick="openEffortDemo()">開啟示範</button>
-            <button class="action-btn" onclick="openBuiltinPickSetupModal()">熟悉度挑選</button>
-            <button class="action-btn" onclick="openVocabCreateModal()">＋ 新增單字庫</button>
-          </div>
+        <div class="section-title" style="margin-top: 0;"><span>單字庫</span></div>
+        <div class="vocab-quick-actions">
+          <button class="action-btn" id="fsrs-btn" onclick="openFsrsModal()">單字複習</button>
+          <button class="action-btn" onclick="openBuiltinPickSetupModal()">熟悉度挑選</button>
+          <button class="action-btn" id="wrongbook-btn" onclick="openWrongBookModal()">錯題本</button>
+          <button class="action-btn" id="vocab-cols-btn" onclick="toggleVocabCols()" title="切換單欄 / 雙欄">單欄</button>
+          <button class="action-btn" onclick="openVocabCreateModal()">＋ 新增單字庫</button>
         </div>
         <input type="search" id="vocab-search-input" class="vocab-search" placeholder="搜尋單字或意思（含內建單字）" oninput="onVocabSearch()">
         <div id="vocab-group-list"></div>
@@ -737,9 +735,13 @@
         <div style="font-size: 0.75rem; opacity: 0.65; margin: -2px 0 4px;">0 = 不限制。設定後，每天只會出現這麼多個到期單字（最逾期的優先），做不完的自動順延到隔天；日曆與統計的預估也會依上限計算。</div>
         <label class="switch-row"><span>自動平衡複習日</span><input type="checkbox" id="fsrs-balance-toggle" onchange="setFsrsBalance(this.checked)"></label>
         <div style="font-size: 0.75rem; opacity: 0.65; margin: -2px 0 4px;">間隔 7 天以上時，在算出來的日期前後一點點（約 ±10%）挑「那天到期單字最少」的一天，避免單字越積越擠。</div>
-        <div class="opt-row" style="flex-wrap: wrap;">
-          <span>休息日</span>
-          <span class="opt-ctl" style="flex-wrap: wrap; justify-content: flex-end;"><input type="date" id="fsrs-rest-from"> ~ <input type="date" id="fsrs-rest-to"></span>
+        <div class="opt-row rest-day-card">
+          <span class="rest-day-label">休息日</span>
+          <div class="rest-day-range">
+            <label class="rest-date-field" for="fsrs-rest-from"><span>開始</span><input type="date" id="fsrs-rest-from"></label>
+            <span class="rest-date-sep">至</span>
+            <label class="rest-date-field" for="fsrs-rest-to"><span>結束</span><input type="date" id="fsrs-rest-to"></label>
+          </div>
         </div>
         <div style="display: flex; gap: 8px;">
           <button class="action-btn" style="flex: 1;" onclick="addFsrsRest()">新增休息日</button>
@@ -815,12 +817,6 @@
           顯示逾期：開
         </button>
         <div style="font-size: 0.75rem; opacity: 0.6; margin-bottom: 5px;">開啟時，過期沒完成的計畫會標示逾期，並集中顯示在「今天」畫面。</div>
-        <button class="primary-btn tool-btn" style="margin-bottom: 5px;" onclick="openEffortDemo()">
-          一鍵開啟努力紀錄示範
-        </button>
-        <button class="primary-btn tool-btn" style="margin-bottom: 5px;" onclick="openMemoryInfo()">
-          顯示內存／儲存用量（測試）
-        </button>
         
       </div>
 
@@ -1006,26 +1002,28 @@
       <div class="progress-track"><div class="progress-fill" id="vocab-progress-fill"></div></div>
 
       <!-- 3D 翻面卡片容器 (點擊即可觸發翻面) -->
-      <div class="flashcard-container" onclick="toggleCardFlip(this)" style="margin-bottom: 20px;">
+      <div class="flashcard-container" onclick="toggleCardFlip(this)" style="margin-bottom: 12px;">
         <div class="flashcard" id="main-flashcard">
           
           <!-- 正面：顯示單字 -->
           <div class="flashcard-face flashcard-front">
-            <div style="font-size: 0.8rem; opacity: 0.6; margin-bottom: 10px;">單字 (點擊卡片翻看背面)</div>
+            <div class="flashcard-hint">單字 · 點卡片翻面</div>
             <div id="card-word-text" style="font-size: 2.2rem; font-weight: bold;">Word</div>
           </div>
           
           <!-- 背面：顯示意思與讀音 -->
           <div class="flashcard-face flashcard-back">
-            <div style="font-size: 0.8rem; opacity: 0.8; margin-bottom: 10px;">意思、讀音與補充</div>
+            <div class="flashcard-hint">意思、讀音與補充</div>
             <div id="card-meaning-text" style="font-size: 1.5rem; font-weight: bold; margin-bottom: 12px;">Meaning</div>
             <div id="card-reading-text" style="font-size: 1.1rem; opacity: 0.9;">Reading</div>
             <div id="card-note-text" style="font-size: 0.95rem; opacity: 0.85; margin-top: 8px;"></div>
           </div>
 
         </div>
-        <button type="button" class="speak-btn" onclick="speakFromCard(event, 'main-flashcard')" aria-label="播放單字發音">🔊</button>
+        <button type="button" class="speak-btn" onclick="speakFromCard(event, 'main-flashcard')" aria-label="播放單字發音"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M11 5 6 9H2v6h4l5 4V5Z"/><path d="M15.5 8.5a5 5 0 0 1 0 7"/><path d="M18.6 5.4a9 9 0 0 1 0 13.2"/></svg></button>
       </div>
+
+      <div id="vocab-feedback" class="vocab-feedback" aria-live="polite"></div>
 
       <!-- 底部評分按鈕（FSRS 四級）：小字是按下去之後多久會再複習 -->
       <div class="grade-row">
@@ -1035,6 +1033,18 @@
         <button class="grade-btn g4" onclick="answerVocab(4)"><span>很熟</span><small id="fc-int-4"></small></button>
       </div>
 
+    </div>
+  </div>
+
+  <!-- Modal: 學習完成結算 -->
+  <div id="vocab-complete-modal" class="modal-overlay">
+    <div class="modal-content" style="text-align:center; max-width: 440px; width: 90%;">
+      <div class="complete-badge" aria-hidden="true"><span data-icon="checkCircle"></span></div>
+      <div class="complete-title" id="vocab-complete-title">完成了</div>
+      <div class="complete-sub" id="vocab-complete-sub"></div>
+      <div id="vocab-complete-stats" class="complete-stats"></div>
+      <div id="vocab-complete-note" class="complete-note"></div>
+      <button type="button" class="primary-btn" onclick="closeVocabComplete()">完成</button>
     </div>
   </div>
 
@@ -1061,17 +1071,17 @@
           <div class="flashcard-container quiz-answer-layer" onclick="toggleCardFlip(this)">
             <div class="flashcard" id="quiz-flashcard">
               <div class="flashcard-face flashcard-front">
-                <div style="font-size: 0.8rem; opacity: 0.6; margin-bottom: 10px;">單字 (點擊卡片翻看背面)</div>
+                <div class="flashcard-hint">單字 · 點卡片翻面</div>
                 <div id="quiz-word-text" style="font-size: 2.2rem; font-weight: bold;"></div>
               </div>
               <div class="flashcard-face flashcard-back">
-                <div style="font-size: 0.8rem; opacity: 0.8; margin-bottom: 10px;">意思、讀音與補充</div>
+                <div class="flashcard-hint">意思、讀音與補充</div>
                 <div id="quiz-meaning-text" style="font-size: 1.5rem; font-weight: bold; margin-bottom: 12px;"></div>
                 <div id="quiz-reading-text" style="font-size: 1.1rem; opacity: 0.9;"></div>
                 <div id="quiz-note-text" style="font-size: 0.95rem; opacity: 0.85; margin-top: 8px;"></div>
               </div>
             </div>
-            <button type="button" class="speak-btn" onclick="speakFromCard(event, 'quiz-flashcard')" aria-label="播放單字發音">🔊</button>
+            <button type="button" class="speak-btn" onclick="speakFromCard(event, 'quiz-flashcard')" aria-label="播放單字發音"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M11 5 6 9H2v6h4l5 4V5Z"/><path d="M15.5 8.5a5 5 0 0 1 0 7"/><path d="M18.6 5.4a9 9 0 0 1 0 13.2"/></svg></button>
           </div>
         </div>
 
@@ -1162,7 +1172,7 @@
         </div>
         <div class="builtin-browser-tools">
           <button type="button" class="action-btn" id="builtin-browser-cols-btn" onclick="toggleBuiltinBrowserCols()" title="切換單欄 / 雙欄">單欄</button>
-          <button type="button" class="close-btn" onclick="closeBuiltinBrowser()" aria-label="關閉">X</button>
+          <button type="button" class="action-btn ic builtin-browser-close" onclick="closeBuiltinBrowser()" aria-label="關閉"><span data-icon="x"></span></button>
         </div>
       </div>
       <div class="builtin-browser-body" id="builtin-browser-body"></div>
@@ -1246,8 +1256,8 @@
   </div>
 
   <div id="vocab-units-modal" class="modal-overlay">
-    <div class="modal-content" style="display: flex; flex-direction: column; max-height: 90vh; height: 90vh;">
-      <div style="display:flex; justify-content:space-between; align-items:center;">
+    <div class="modal-content vocab-units-content">
+      <div style="display:flex; justify-content:space-between; align-items:center; gap:8px;">
         <h3 id="vocab-units-title" style="margin: 0;">單元列表</h3>
         <button class="action-btn" onclick="closeModal('vocab-units-modal')">← 返回單字庫</button>
       </div>
@@ -1257,16 +1267,16 @@
         <!-- 四個學習方式：點一下切到下一檔（關 → 部分 → 全部 → 所有 → 關），小圓點顯示目前檔位 -->
         <div class="mode-grid">
           <button type="button" class="mode-tile" id="vocab-seg-card" onclick="cycleVocabLevel('card')" aria-label="單字卡">
-            <span class="mt-name">單字卡</span><span class="mt-level"></span><span class="mt-dots"></span>
+            <span class="mt-name">單字卡</span><span class="mt-level"></span>
           </button>
           <button type="button" class="mode-tile" id="vocab-seg-choice" onclick="cycleVocabLevel('choice')" aria-label="選擇題">
-            <span class="mt-name">選擇題</span><span class="mt-level"></span><span class="mt-dots"></span>
+            <span class="mt-name">選擇題</span><span class="mt-level"></span>
           </button>
           <button type="button" class="mode-tile" id="vocab-seg-dictation" onclick="cycleVocabLevel('dictation')" aria-label="聽寫">
-            <span class="mt-name">聽寫</span><span class="mt-level"></span><span class="mt-dots"></span>
+            <span class="mt-name">聽寫</span><span class="mt-level"></span>
           </button>
           <button type="button" class="mode-tile" id="vocab-seg-spelling" onclick="cycleVocabLevel('spelling')" aria-label="拼寫">
-            <span class="mt-name">拼寫</span><span class="mt-level"></span><span class="mt-dots"></span>
+            <span class="mt-name">拼寫</span><span class="mt-level"></span>
           </button>
         </div>
         <!-- 最大題數（只限制 1 檔） -->
@@ -1276,7 +1286,7 @@
         </div>
         <!-- 拼寫內容與難度：只在有聽寫或拼寫時出現 -->
         <div id="vocab-spell-target-row" class="lv-row hidden">
-          <label for="vocab-spell-target-select">拼寫</label>
+          <label for="vocab-spell-target-select">拼字</label>
           <select id="vocab-spell-target-select" onchange="changeVocabSpellTarget()" style="flex: 1; min-width: 0; padding: 4px 6px; border-radius: 6px; background: var(--bg); color: var(--text); border: 1px solid var(--border);">
             <option value="word">拼單字</option>
             <option value="reading">拼讀音</option>
@@ -1300,12 +1310,10 @@
 
       <!-- 該主題下的各個 Unit / 任務單元清單 -->
       <div style="display: flex; gap: 8px; margin-top: 10px;">
-        <button type="button" class="action-btn" style="flex: 1; border: 1px dashed var(--border);" onclick="addVocabUnitToGroup()">＋ 新增單元</button>
-        <button type="button" class="action-btn" style="flex: 1; border: 1px dashed var(--border);" onclick="openBatchAddVocabUnitsModal()">批次新增單元</button>
+        <button type="button" class="action-btn add-unit-btn" onclick="addVocabUnitToGroup()">＋ 新增單元</button>
+        <button type="button" class="action-btn add-unit-btn" onclick="openBatchAddVocabUnitsModal()">批次新增單元</button>
       </div>
-      <div id="vocab-unit-list" style="flex: 1; overflow-y: auto; margin: 12px 0;"></div>
-      
-      <button class="action-btn" onclick="closeModal('vocab-units-modal')" style="width:100%; margin-top: 5px;">關閉</button>
+      <div id="vocab-unit-list"></div>
     </div>
   </div>
 

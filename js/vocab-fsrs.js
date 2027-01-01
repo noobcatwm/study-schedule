@@ -231,6 +231,13 @@ function syncFsrsSettingsControls() {
     if (cap) cap.value = String(getFsrsDailyCap());
     const bal = document.getElementById('fsrs-balance-toggle');
     if (bal) bal.checked = isFsrsBalanceOn();
+    const today = todayString();
+    ['fsrs-rest-from', 'fsrs-rest-to'].forEach(id => {
+        const el = document.getElementById(id);
+        if (!el) return;
+        el.min = today;
+        if (!el.value) el.value = today;   // 預設帶入今天，日期欄看得到內容也有標籤說明
+    });
     renderFsrsRestList();
 }
 
@@ -283,9 +290,12 @@ function fsrsLoadMap(exclude) {
 }
 
 function fsrsApply(wordId, grade, dateStr, load) {
-    const r = FSRS.reviewCard(fsrsCards[wordId] || null, grade, fsrsOptions(dateStr));
+    const prev = fsrsCards[wordId] || null;
+    const intervals = fsrsAdjustedIntervals(prev, dateStr);
+    const r = FSRS.reviewCard(prev, grade, fsrsOptions(dateStr));
     const card = r.fsrs;
-    card.dueDate = load ? fsrsPickDate(dateStr, r.intervalDays, load) : addDaysStr(dateStr, r.intervalDays);
+    const interval = intervals ? intervals[grade] : r.intervalDays;
+    card.dueDate = load ? fsrsPickDate(dateStr, interval, load) : addDaysStr(dateStr, interval);
     if (load) load.set(card.dueDate, (load.get(card.dueDate) || 0) + 1);
     fsrsCards[wordId] = card;
 }
@@ -329,11 +339,24 @@ function fmtFsrsDays(d) {
     return (d / 365).toFixed(1).replace(/\.0$/, '') + ' 年';
 }
 
+// 四顆按鈕預估的間隔：FSRS 對剛開始記的單字可能算出四個一樣的 1 天，
+// 這裡讓四個評分至少依序差 1 天（實際排程也用同一組數字），按鈕才看得出差別。
+function fsrsAdjustedIntervals(card, dateStr) {
+    if (!fsrsReady()) return null;
+    let raw;
+    try { raw = FSRS.previewIntervals(card || null, fsrsOptions(dateStr)); }
+    catch (e) { return null; }
+    const out = { 1: Math.max(1, Math.round(raw[1] || 1)) };
+    for (let g = 2; g <= 4; g++) {
+        out[g] = Math.max(Math.round(raw[g] || 1), out[g - 1] + 1);
+    }
+    return out;
+}
+
 // 單字卡四顆按鈕按下去之後，多久會再出現：{1: 天, 2: 天, 3: 天, 4: 天}
 function fsrsPreview(entry) {
     if (!fsrsReady() || !entry || !entry.id) return null;
-    try { return FSRS.previewIntervals(fsrsCards[entry.id] || null, fsrsOptions(todayString())); }
-    catch (e) { return null; }
+    return fsrsAdjustedIntervals(fsrsCards[entry.id] || null, todayString());
 }
 
 // ---------- 到期的單字 ----------

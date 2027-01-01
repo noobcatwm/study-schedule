@@ -124,11 +124,12 @@ function syncVocabModeControls(group) {
         const tile = document.getElementById('vocab-seg-' + key);
         if (!tile) return;
         const level = lv[key];
-        tile.querySelector('.mt-level').textContent = VOCAB_LEVEL_LABELS[key][level];
-        tile.querySelector('.mt-dots').innerHTML = Array.from({ length: VOCAB_LEVEL_MAX[key] }, (_, i) => `<i class="${i < level ? 'on' : ''}"></i>`).join('');
+        const levelEl = tile.querySelector('.mt-level');
+        if (levelEl) levelEl.textContent = VOCAB_LEVEL_LABELS[key][level];
         tile.classList.toggle('on', level > 0);
-        // 單字卡開啟時，其他三個方塊變暗、不能點
+        // 單字卡開啟時，其他三個測驗方塊變淡（仍可點：點下去會自動關掉單字卡、改用測驗）
         if (key !== 'card') tile.classList.toggle('dim', lv.card === 1);
+        tile.title = (key !== 'card' && lv.card === 1) ? '點一下會關閉單字卡，改用這個題型' : '';
     });
 
     const maxInput = document.getElementById('vocab-max-questions');
@@ -168,7 +169,10 @@ function setVocabLevel(key, level) {
     const group = vocabBanks.find(g => g.groupId === currentSelectedGroupId);
     if (!group || !VOCAB_LEVEL_KEYS.includes(key)) return;
     const lv = getGroupLevels(group);
-    lv[key] = Math.min(VOCAB_LEVEL_MAX[key], Math.max(0, parseInt(level, 10) || 0));
+    const parsed = Math.min(VOCAB_LEVEL_MAX[key], Math.max(0, parseInt(level, 10) || 0));
+    // 單字卡開啟時點其他題型：自動關掉單字卡，改用測驗
+    if (key !== 'card' && parsed > 0 && lv.card === 1) lv.card = 0;
+    lv[key] = parsed;
 
     const testSum = lv.choice + lv.dictation + lv.spelling;
     if (key === 'card') {
@@ -602,6 +606,9 @@ async function startVocabUnitSession(unitId) {
         alert('找不到該單字庫！');
         return;
     }
+    // 把單元列表收起來，答題畫面才不會和下面的設定疊在一起
+    const unitsModal = document.getElementById('vocab-units-modal');
+    if (unitsModal) unitsModal.classList.remove('active', 'closing');
     // 確保測驗視窗疊在單元列表視窗之上
     ['vocab-flashcard-modal', 'vocab-quiz-modal'].forEach(id => {
         const el = document.getElementById(id);
@@ -631,6 +638,8 @@ function launchVocabSession(task) {
 
     activeVocabSession = {
         taskId: task.id,
+        type: task.type || '',
+        pathUnit: !!task.pathUnit,
         practice: !!task.isPractice,
         noFsrs: !!task.noFsrs,
         autoPlay: !!(speakGroup && speakGroup.autoPlay),           // 翻到背面時自動播放
@@ -638,9 +647,15 @@ function launchVocabSession(task) {
         unlearnedWords: limitFlashcardWords(ensureUpgradedWords(wordsList), task),
         unlearnedNext: [],
         currentIndex: 0,
+        grades: [],
+        advancing: false,
         vocabFont: task.vocabFont || (bank && bank.vocabFont) || 'default'
     };
 
+    // 每次開始都從正面、沒有回饋的乾淨卡片開始
+    const cardEl = document.getElementById('main-flashcard');
+    if (cardEl) cardEl.classList.remove('is-flipped');
+    clearVocabFeedback();
     openModal('vocab-flashcard-modal');
     showNextWord();
 }
@@ -684,6 +699,8 @@ function showNextWord() {
         void card.offsetWidth; // 強制 reflow，讓關閉動畫立即生效
         card.style.transition = '';
     }
+    clearVocabFeedback();
+    setGradeButtonsDisabled(false);
 
     updateCardDOMContent();
     updateFlashcardGradeButtons();
@@ -863,47 +880,99 @@ function updateFlashcardGradeButtons() {
     });
 }
 
+function setGradeButtonsDisabled(disabled) {
+    document.querySelectorAll('#vocab-flashcard-modal .grade-btn').forEach(b => { b.disabled = !!disabled; });
+}
+
+// 評分後立刻出現的小回饋（已標記什麼、多久後再複習）
+function showVocabFeedback(text, grade) {
+    const el = document.getElementById('vocab-feedback');
+    if (!el) return;
+    el.textContent = text;
+    el.className = 'vocab-feedback show g' + (grade || 3);
+}
+function clearVocabFeedback() {
+    const el = document.getElementById('vocab-feedback');
+    if (!el) return;
+    el.textContent = '';
+    el.className = 'vocab-feedback';
+}
+
 // grade：1 不熟｜2 模糊｜3 熟｜4 很熟（也接受舊的 true / false）
 function answerVocab(arg) {
     const session = activeVocabSession;
-    if (!session || session.currentIndex >= session.unlearnedWords.length) return;
+    if (!session || session.advancing || session.currentIndex >= session.unlearnedWords.length) return;
 
     const grade = (typeof arg === 'boolean') ? (arg ? 3 : 1) : (parseInt(arg, 10) || 3);
     const isKnown = grade >= 2;
-    recordWordResult(session.unlearnedWords[session.currentIndex], isKnown, grade, session.noFsrs);   // 錯題本、統計與 FSRS
+    const entry = session.unlearnedWords[session.currentIndex];
+    const pv = (typeof fsrsPreview === 'function' && !session.noFsrs) ? fsrsPreview(entry) : null;
+    const intervalDays = pv ? pv[grade] : null;
+    session.grades.push(grade);
+    session.advancing = true;
+    recordWordResult(entry, isKnown, grade, session.noFsrs);
 
-    if (!isKnown) {
-        session.unlearnedNext.push(session.unlearnedWords[session.currentIndex]);
-    }
+    if (!isKnown) session.unlearnedNext.push(entry);
     session.currentIndex++;
-    showNextWord();
+    setGradeButtonsDisabled(true);
+    const gradeNames = { 1: '不熟', 2: '模糊', 3: '熟', 4: '很熟' };
+    const intervalText = (intervalDays && typeof fmtFsrsDays === 'function') ? `${fmtFsrsDays(intervalDays)}後再複習` : '';
+    showVocabFeedback(`已標記「${gradeNames[grade]}」${intervalText ? ' · ' + intervalText : ''}`, grade);
+
+    // 留一點時間讓使用者看到回饋，再換下一張（最後一張則進入結算）
+    const delay = (typeof document !== 'undefined' && document.body.classList.contains('no-anim')) ? 180 : 520;
+    setTimeout(() => {
+        if (activeVocabSession !== session) return;
+        session.advancing = false;
+        showNextWord();
+    }, delay);
 }
 
 // 單字卡模式刷完：把「不熟」的單字交給共用結算
 function exitFlashcardSession() {
     if (typeof fsrsFlush === 'function') fsrsFlush();
+    const card = document.getElementById('main-flashcard');
+    if (card) card.classList.remove('is-flipped');
+    clearVocabFeedback();
+    activeVocabSession = null;
     closeModal('vocab-flashcard-modal');
 }
 
 function finishVocabSession() {
     if (typeof fsrsFlush === 'function') fsrsFlush();
+    const session = activeVocabSession;
+    activeVocabSession = null;
     closeModal('vocab-flashcard-modal');
+    if (!session) return;
 
-    if (!activeVocabSession) return;
-
-    const unlearnedCount = activeVocabSession.unlearnedNext.length;
-
-    // 從單字庫直接開始的練習：沒有對應計畫，只提示結果
-    if (activeVocabSession.practice) {
-        alert(unlearnedCount > 0
-            ? `練習完成！有 ${unlearnedCount} 個不熟的單字，會在單字複習中提早再出現。`
-            : '太棒了！所有單字皆已掌握。');
+    const total = session.unlearnedWords.length;
+    const unlearnedCount = session.unlearnedNext.length;
+    const knownCount = total - unlearnedCount;
+    const counts = { 1: 0, 2: 0, 3: 0, 4: 0 };
+    (session.grades || []).forEach(g => { if (counts[g] != null) counts[g]++; });
+    const stats = [
+        { label: '本輪單字', value: total },
+        { label: '熟悉', value: knownCount, tone: 'good' },
+        { label: '待加強', value: unlearnedCount, tone: unlearnedCount > 0 ? 'warn' : '' }
+    ];
+    const isFsrs = session.type === 'fsrs_review';
+    const note = unlearnedCount > 0
+        ? (session.noFsrs ? '不熟的單字已記在錯題本。' : '不熟的單字會由 FSRS 提早安排再出現。')
+        : '全部標記為熟悉，做得很好。';
+    if (session.practice) {
+        const dueLeft = (typeof countFsrsDue === 'function') ? countFsrsDue() : 0;
+        showVocabComplete({
+            title: unlearnedCount > 0 ? '本輪完成' : '太棒了，全部熟悉',
+            sub: session.pathUnit ? '路徑學習' : (isFsrs ? '單字複習' : '單字練習'),
+            stats: stats,
+            note: note,
+            extra: isFsrs ? (dueLeft > 0 ? `今天還有 ${dueLeft} 個到期單字` : '今天到期的單字都完成了') : ''
+        });
         return;
     }
 
-    if (!activeVocabSession.taskId) return;
-
-    completeVocabTask(activeVocabSession.taskId, activeVocabSession.unlearnedNext, {
+    if (!session.taskId) return;
+    completeVocabTask(session.taskId, session.unlearnedNext, {
         withMiss: `完成！有 ${unlearnedCount} 個不熟的單字，會在單字複習中提早再出現。`,
         allGood: '太棒了！所有單字皆已掌握。'
     });
@@ -911,6 +980,35 @@ function finishVocabSession() {
 
 // 共用結算（單字卡 / 測驗）：原任務標為完成。不熟的單字不再另外建立任務，改由 FSRS 提早安排複習
 // unlearnedWords 為單字物件陣列；messages.withMiss / messages.allGood 為完成時的提示文字
+// 完成結算畫面（單字卡 / 測驗共用）
+function showVocabComplete(opts) {
+    const o = opts || {};
+    const titleEl = document.getElementById('vocab-complete-title');
+    const subEl = document.getElementById('vocab-complete-sub');
+    const statsEl = document.getElementById('vocab-complete-stats');
+    const noteEl = document.getElementById('vocab-complete-note');
+    if (titleEl) titleEl.textContent = o.title || '完成了';
+    if (subEl) subEl.textContent = o.sub || '';
+    if (statsEl) {
+        statsEl.innerHTML = (o.stats || []).map(s =>
+            `<div class="complete-stat${s.tone ? ' ' + s.tone : ''}"><b>${escapeHtml(String(s.value))}</b><span>${escapeHtml(s.label)}</span></div>`
+        ).join('');
+    }
+    if (noteEl) {
+        const extra = o.extra ? `<span class="complete-extra">${escapeHtml(o.extra)}</span>` : '';
+        noteEl.innerHTML = extra + (o.note ? `<span>${escapeHtml(o.note)}</span>` : '');
+    }
+    const modal = document.getElementById('vocab-complete-modal');
+    if (modal) document.body.appendChild(modal);   // 疊在剛關閉的答題視窗之上
+    openModal('vocab-complete-modal');
+}
+
+function closeVocabComplete() {
+    closeModal('vocab-complete-modal');
+    if (typeof renderFsrsCard === 'function') renderFsrsCard();
+    if (typeof updateWrongBookButton === 'function') updateWrongBookButton();
+}
+
 function completeVocabTask(taskId, unlearnedWords, messages) {
     const currentTask = tasks.find(t => t.id === taskId);
     const unlearnedCount = unlearnedWords.length;
@@ -1049,6 +1147,13 @@ function isVocabListHiddenGroup(group) {
     return gid.startsWith('builtin_');
 }
 
+// 自訂單字庫裡，上一版自動產生的「複習單元」保留在資料中（裡面的字仍算複習範圍），但不再列成一般單元
+function visibleVocabUnits(group) {
+    const units = (group && Array.isArray(group.units)) ? group.units : [];
+    if (!group || isBuiltinGroup(group)) return units;
+    return units.filter(u => !(u && u.reviewUnit));
+}
+
 // 第一層：主題列表（直接畫在「單字」畫面上，不再是 Modal）
 function renderVocabManager() {
     const listContainer = document.getElementById('vocab-group-list');
@@ -1093,7 +1198,7 @@ function renderVocabManager() {
     }
 
     visibleGroups.forEach((group, gi) => {
-        const unitCount = (group.units || []).length;
+        const unitCount = visibleVocabUnits(group).length;
 
         const row = document.createElement('div');
         row.className = 'vocab-item-row';
@@ -1919,7 +2024,7 @@ async function openVocabUnitsModal(groupId) {
     if (!listContainer) return;
     listContainer.innerHTML = '';
 
-    const units = group ? (group.units || []) : [];
+    const units = visibleVocabUnits(group);
 
     if (units.length === 0) {
         listContainer.innerHTML = '<p style="text-align:center; opacity:0.5; padding: 20px 0;">此主題下無單元</p>';

@@ -345,6 +345,8 @@ function startQuizSession(task) {
         pool: getQuizPool(task, entries),
         queue: queue,
         index: 0,
+        answeredCount: 0,
+        correctCount: 0,
         wrongWords: [],   // 答錯過的單字（每個單字只記一次）
         current: null
     };
@@ -368,11 +370,21 @@ function finishQuizSession() {
     activeQuizSession = null;
     if (!session) return;
 
-    // 從單字庫直接開始的練習：沒有對應計畫，只提示結果
+    // 從單字庫直接開始的練習：沒有對應計畫，顯示結算畫面
     if (session.practice) {
-        alert(session.wrongWords.length > 0
-            ? `練習完成！有 ${session.wrongWords.length} 個單字答錯過，會在單字複習中提早再出現。`
-            : '太棒了！所有題目都答對了。');
+        const total = session.answeredCount || 0;
+        const correct = session.correctCount || 0;
+        const wrong = session.wrongWords.length;
+        showVocabComplete({
+            title: wrong > 0 ? '測驗完成' : '太棒了，全部答對',
+            sub: '單字測驗',
+            stats: [
+                { label: '作答題數', value: total },
+                { label: '答對', value: correct, tone: 'good' },
+                { label: '答錯過', value: wrong, tone: wrong > 0 ? 'warn' : '' }
+            ],
+            note: wrong > 0 ? '答錯的單字已加入錯題本，會更早再出現。' : '全部答對，做得很好。'
+        });
         return;
     }
 
@@ -583,6 +595,8 @@ function finishQuizAnswer(q, isCorrect) {
     const s = activeQuizSession;
 
     recordWordResult(q.entry, isCorrect, undefined, s.noFsrs);   // 錯題本：答錯累計、連續答對後移出
+    s.answeredCount = (s.answeredCount || 0) + 1;
+    if (isCorrect) s.correctCount = (s.correctCount || 0) + 1;
 
     if (!isCorrect) {
         // 單字加入待複習（每個單字只記一次）

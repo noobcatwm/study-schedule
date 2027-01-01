@@ -868,7 +868,10 @@ if ('serviceWorker' in navigator && /^https?:$/.test(location.protocol)) {
     if (window.ResizeObserver) new ResizeObserver(apply).observe(header);
     window.addEventListener('resize', apply);
     window.addEventListener('orientationchange', () => setTimeout(apply, 120));
+    if (document.fonts && document.fonts.ready) document.fonts.ready.then(apply).catch(() => {});
     apply();
+    setTimeout(apply, 300);
+    setTimeout(apply, 1200);
 })();
 
 // ==========================================

@@ -773,6 +773,8 @@ migrateWordShapes();
       if (key && /^__lv\d+_/.test(key)) stale.push(key);
     }
     stale.forEach(key => localStorage.removeItem(key));
+    // 測試用快轉天數的按鈕已移除，回到正常日期
+    localStorage.removeItem(DB_TEST_DAY);
   } catch (e) { /* 略過 */ }
 })();
 
