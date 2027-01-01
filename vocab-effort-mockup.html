@@ -1,0 +1,187 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+<meta name="theme-color" content="#050608">
+<title>混成努力紀錄 · 圖表示範</title>
+<style>
+:root{
+    --bg:#050608; --card-bg:#0e1217; --text:#e6f3ff; --sub-text:#9db8d1;
+    --primary:#2b78c8; --primary-ink:#a6d4ff; --border:#2b3a4a;
+    --primary-soft:rgba(43,120,200,.16); --primary-line:rgba(43,120,200,.45);
+    --track:rgba(157,184,209,.18); --overlay:rgba(0,0,0,.58);
+}
+body.light{
+    --bg:#ffffff; --card-bg:#ffffff; --text:#14181d; --sub-text:#4a5563;
+    --primary:#14304f; --primary-ink:#14304f; --border:#b8c2cc;
+    --primary-soft:#e2edf9; --primary-line:#b8c2cc; --track:#e7ecf1;
+}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent;}
+html,body{margin:0;min-height:100%;}
+body{
+    font-family:"Noto Serif TC","Songti TC","STSong","SimSun",serif;
+    background:var(--bg); color:var(--text);
+    display:flex; align-items:center; justify-content:center; padding:24px 0;
+}
+.stage{width:100%; display:flex; flex-direction:column; align-items:center; gap:12px;}
+.mock-tag{
+    font-size:12px; letter-spacing:.06em; color:var(--sub-text);
+    background:var(--card-bg); border:1px solid var(--border);
+    padding:6px 14px; border-radius:999px;
+}
+.phone{
+    width:390px; max-width:100%; background:var(--bg);
+    border:1px solid var(--border); border-radius:26px; overflow:hidden;
+    box-shadow:0 22px 60px rgba(0,0,0,.55); padding:18px 16px 26px;
+}
+.sheet-head{display:flex; align-items:center; gap:14px; margin-bottom:12px;}
+.sheet-icon{
+    width:54px; height:54px; border-radius:50%; flex:0 0 auto; display:grid; place-items:center;
+    background:var(--primary); color:#fff; box-shadow:0 3px 0 rgba(0,0,0,.35);
+}
+.sheet-icon svg{width:26px; height:26px;}
+.sheet-info h3{margin:2px 0 3px; font-size:1.2rem; font-weight:700;}
+.sheet-info p{margin:0; font-size:.75rem; color:var(--sub-text);}
+.chip{
+    display:inline-flex; align-items:center; border-radius:6px; padding:2px 7px;
+    font-size:.68rem; font-weight:700; border:1px solid transparent;
+}
+.chip.strong{background:var(--primary); color:#fff;}
+.chip.soft{background:var(--primary-soft); color:var(--primary-ink); border-color:var(--primary-line);}
+.chip.muted{background:var(--track); color:var(--sub-text); border-color:var(--border);}
+
+/* 努力紀錄圖表（與 App 相同的樣式） */
+.effort-box{margin-top:14px; padding:13px 12px 8px; border:1px solid var(--border); border-radius:12px; background:var(--bg);}
+.effort-head{display:flex; align-items:center; justify-content:space-between; gap:10px; margin-bottom:10px;}
+.effort-title{font-size:.86rem; font-weight:700;}
+.effort-sub{font-size:.72rem; color:var(--sub-text); margin-top:2px; line-height:1.45;}
+.effort-chart{display:flex; align-items:flex-end; gap:3px; overflow-x:auto; padding:4px 0 2px;}
+.effort-col{flex:1 0 24px; min-width:24px; display:flex; flex-direction:column; align-items:center; gap:3px;}
+.effort-col.dim{opacity:.34;}
+.effort-bar-wrap{width:14px; height:96px; border-radius:999px; background:var(--track); display:flex; align-items:flex-end; overflow:hidden;}
+.effort-bar-wrap i{display:block; width:100%; border-radius:999px; background:var(--primary);}
+.effort-col.start .effort-bar-wrap i{background:var(--primary-ink);}
+.effort-col.now .effort-bar-wrap{box-shadow:0 0 0 2px var(--primary-line);}
+.effort-val{min-height:12px; font-size:.58rem; font-weight:700; color:var(--primary-ink); line-height:1.1;}
+.effort-lv{font-size:.55rem; color:var(--sub-text); white-space:nowrap;}
+.effort-tag{min-height:12px; font-size:.52rem; font-weight:700; line-height:1.3; color:var(--sub-text);}
+.effort-tag.start{color:var(--primary-ink);}
+.effort-tag.now{color:var(--text);}
+.effort-legend{display:flex; justify-content:space-between; gap:8px; margin-top:6px; font-size:.66rem; color:var(--sub-text);}
+.effort-dot{display:inline-block; width:8px; height:8px; border-radius:50%; background:var(--primary); margin-right:4px; vertical-align:middle;}
+.stat-grid{display:grid; grid-template-columns:repeat(3, 1fr); gap:8px; margin:14px 0 2px;}
+.stat{background:var(--bg); border:1px solid var(--border); border-radius:10px; padding:10px 6px; text-align:center;}
+.stat > span{display:block; margin-bottom:3px; font-size:.66rem; font-weight:500; color:var(--sub-text);}
+.stat b{font-size:.88rem; font-weight:700;}
+.desc{
+    margin-top:14px; padding:13px 14px; border-radius:10px; border:1px solid var(--border);
+    border-left:3px solid var(--primary); background:var(--primary-soft);
+    font-size:.78rem; line-height:1.7; font-weight:500; color:var(--sub-text);
+}
+.cta{
+    display:block; width:100%; margin-top:14px; padding:13px 16px; border:none; border-radius:10px;
+    font-family:inherit; font-size:.92rem; font-weight:700; cursor:pointer;
+    background:var(--primary); color:#fff; box-shadow:0 3px 0 rgba(0,0,0,.35);
+}
+.cta.ghost{background:var(--bg); color:var(--primary-ink); border:1px solid var(--border); box-shadow:0 2px 0 var(--border); margin-top:10px;}
+.toast{
+    position:fixed; left:50%; bottom:24px; transform:translateX(-50%);
+    background:var(--card-bg); border:1px solid var(--border); color:var(--text);
+    padding:8px 14px; border-radius:999px; font-size:.8rem; opacity:0; pointer-events:none; transition:opacity .2s ease;
+}
+.toast.show{opacity:1;}
+.hint{font-size:.68rem; color:var(--sub-text); text-align:center; line-height:1.6; max-width:360px;}
+</style>
+</head>
+<body>
+<div class="stage">
+    <div class="mock-tag">混成努力紀錄 · 圖表示範（模擬資料）</div>
+    <div class="phone">
+        <div class="sheet-head">
+            <div class="sheet-icon">
+                <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2.6l2.86 5.8 6.4.93-4.63 4.51 1.09 6.37L12 17.2l-5.72 3.01 1.09-6.37L2.74 9.33l6.4-.93z" fill="currentColor"/></svg>
+            </div>
+            <div class="sheet-info">
+                <span class="chip strong" id="statusChip">複習單元</span>
+                <h3>複習單元</h3>
+                <p>英文混成 · 依 FSRS 每日複習到期的單字</p>
+            </div>
+        </div>
+        <div class="stat-grid">
+            <div class="stat"><span>今日到期</span><b>18</b></div>
+            <div class="stat"><span>已學單字</span><b>648</b></div>
+            <div class="stat"><span>複習天數</span><b>不限</b></div>
+        </div>
+
+        <div class="effort-box">
+            <div class="effort-head">
+                <div style="min-width:0;">
+                    <div class="effort-title">努力紀錄</div>
+                    <div class="effort-sub">從 LV3 起步，一路升到 LV12</div>
+                </div>
+                <span class="chip soft">升了 9 級</span>
+            </div>
+            <div class="effort-chart" id="chart"></div>
+            <div class="effort-legend"><span><i class="effort-dot"></i>翻過的卡片數（各級累計）</span><span>本輪已翻完</span></div>
+            <div class="stat-grid">
+                <div class="stat"><span>起始等級</span><b>LV3</b></div>
+                <div class="stat"><span>目前等級</span><b>LV12</b></div>
+                <div class="stat"><span>最高等級</span><b>LV12</b></div>
+                <div class="stat"><span>建立單元</span><b>14</b></div>
+                <div class="stat"><span>累計翻卡</span><b>3,286</b></div>
+                <div class="stat"><span>學習天數</span><b>42</b></div>
+                <div class="stat"><span>標熟悉</span><b>2,638</b></div>
+                <div class="stat"><span>收不熟</span><b>648</b></div>
+                <div class="stat"><span>走過等級</span><b>10 級</b></div>
+            </div>
+        </div>
+
+        <div class="desc">複習單元沒有環，也沒有完成的一天：每天打開複習這條路徑當天到期的單字；今天沒有到期的單字時按「今天沒單字」即可。也可以選擇結束這條路徑，之後還能在這裡按「繼續路徑」。</div>
+        <button class="cta" onclick="toast('開始複習（示意）')">開始複習（18 字）</button>
+        <button class="cta ghost" id="endBtn" onclick="toggleEnd()">結束路徑</button>
+    </div>
+    <div class="hint">圖表說明：每根柱子是一個等級，柱高是那一級累計翻過的卡片數；淺色柱是「起點」等級，外框柱是「目前」等級，低於起點以前的等級會淡化。下方數字整理起始等級、目前等級、建立單元、翻卡與熟悉／不熟數量。</div>
+</div>
+<div class="toast" id="toast"></div>
+
+<script>
+(function () {
+    var levels = ['LV1','LV2','LV3','LV4','LV5','LV6','LV7','LV8','LV9','LV10','LV11','LV12'];
+    var values = [0, 0, 264, 388, 312, 420, 296, 340, 288, 336, 320, 322];
+    var startIndex = 2, nowIndex = 11;
+    var max = Math.max.apply(null, values);
+    document.getElementById('chart').innerHTML = levels.map(function (label, i) {
+        var active = i >= startIndex;
+        var height = values[i] > 0 ? Math.max(4, Math.round(values[i] / max * 100)) : 0;
+        var tag = i === startIndex ? '起點' : (i === nowIndex ? '現在' : '');
+        var cls = 'effort-col' + (active ? '' : ' dim') + (i === startIndex ? ' start' : '') + (i === nowIndex ? ' now' : '');
+        return '<div class="' + cls + '">' +
+            '<div class="effort-bar-wrap"><i style="height:' + (active ? height : 0) + '%"></i></div>' +
+            '<span class="effort-val">' + (values[i] > 0 ? values[i] : '') + '</span>' +
+            '<span class="effort-lv">' + label + '</span>' +
+            '<span class="effort-tag' + (i === startIndex ? ' start' : (i === nowIndex ? ' now' : '')) + '">' + tag + '</span>' +
+            '</div>';
+    }).join('');
+    var ended = false;
+    window.toggleEnd = function () {
+        ended = !ended;
+        var btn = document.getElementById('endBtn');
+        var chip = document.getElementById('statusChip');
+        btn.textContent = ended ? '繼續路徑' : '結束路徑';
+        chip.textContent = ended ? '已結束' : '複習單元';
+        chip.className = 'chip ' + (ended ? 'muted' : 'strong');
+        toast(ended ? '已結束這條路徑（示意）' : '繼續這條路徑（示意）');
+    };
+    var timer = null;
+    window.toast = function (msg) {
+        var el = document.getElementById('toast');
+        el.textContent = msg;
+        el.classList.add('show');
+        clearTimeout(timer);
+        timer = setTimeout(function () { el.classList.remove('show'); }, 1600);
+    };
+})();
+</script>
+</body>
+</html>

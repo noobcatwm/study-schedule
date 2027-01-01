@@ -155,13 +155,13 @@ function syncScanSettingsUI() {
 // ----- System Prompt 預設集 -----
 function getScanPresets() {
     try {
-        const a = JSON.parse(localStorage.getItem(DB_SCAN_PRESETS) || '[]');
+        const a = JSON.parse(storeGetItem(DB_SCAN_PRESETS) || '[]');
         return Array.isArray(a) ? a.filter(p => p && typeof p.id === 'string' && typeof p.name === 'string' && typeof p.prompt === 'string') : [];
     } catch (e) { return []; }
 }
 
 function saveScanPresets(list) {
-    localStorage.setItem(DB_SCAN_PRESETS, JSON.stringify(list));
+    storeSetItem(DB_SCAN_PRESETS, JSON.stringify(list));
 }
 
 function renderScanPresetSelects() {
@@ -251,9 +251,14 @@ function changeVocabScanPreset() {
 // 這次掃描要用的 System Prompt：目前編輯的單元所屬的單字庫有指定預設集就用它，否則用全域的
 function getScanSystemPrompt() {
     let unitId = null;
-    if (scanContainerId === 'vocab-input-rows-container') unitId = currentWorkingTask && currentWorkingTask.vocabBankId;
+    let group = null;
+    if (scanContainerId === 'vocab-input-rows-container') {
+        unitId = currentWorkingTask && currentWorkingTask.vocabBankId;
+        const customGroupId = currentWorkingTask && currentWorkingTask.__customPathGroupId;
+        if (customGroupId) group = (vocabBanks || []).find(g => g.groupId === customGroupId) || null;
+    }
     else if (scanContainerId === 'vocab-rows-container') unitId = currentWorkingBankId;
-    const group = unitId ? findGroupByUnitId(unitId) : null;
+    if (!group) group = unitId ? findGroupByUnitId(unitId) : null;
     if (group && group.scanPromptId) {
         const preset = getScanPresets().find(x => x.id === group.scanPromptId);
         if (preset && preset.prompt.trim()) return preset.prompt;
@@ -358,14 +363,24 @@ function onVocabScanFile(event) {
 }
 
 // 辨識中的遮罩：關閉時不播退場動畫、立刻移除。
+// 送出時先把底下的視窗（照片編輯／批次貼上）收起來，畫面上只留一層遮罩，不然兩層疊起來會閃一下。
+let scanHiddenModal = null;
+
 function setScanBusy(busy) {
     scanBusy = busy;
     document.querySelectorAll('.scan-btn').forEach(b => { b.disabled = busy; b.style.opacity = busy ? '.5' : ''; });
-    const overlay = document.getElementById('vocab-scan-loading');
     if (busy) {
-        openModal('vocab-scan-loading');
-    } else if (overlay) {
-        overlay.classList.remove('active', 'closing');
+        scanHiddenModal = null;
+        if (typeof scanEdit !== 'undefined' && scanEdit && scanEdit.open) {
+            scanHiddenModal = 'scan-edit-modal';
+        } else {
+            const paste = document.getElementById('vocab-paste-modal');
+            if (paste && paste.classList.contains('active')) scanHiddenModal = 'vocab-paste-modal';
+        }
+        if (scanHiddenModal) document.getElementById(scanHiddenModal).classList.remove('active', 'closing');
+        showHourglassLoading('正在透過 AI 辨識單字中...', '通常需要幾秒鐘，請稍候');
+    } else {
+        hideHourglassLoading();
     }
 }
 
@@ -381,6 +396,7 @@ function waitForPaint() {
 // keepEditorOnFail: 拍照流程用；失敗時照片編輯視窗保持開啟，並可選擇直接重試
 async function runScanJob(getPayload, opts = {}) {
     if (scanBusy) return false;
+    const startedAt = Date.now();
     setScanBusy(true);
     let words = null, failure = null;
     try {
@@ -390,23 +406,32 @@ async function runScanJob(getPayload, opts = {}) {
         failure = err;
         console.error('[Scan]', err);
     }
+    // 漏斗至少先顯示一秒，失敗時才不會一按就跳走
+    const left = 1000 - (Date.now() - startedAt);
+    if (left > 0) await new Promise(resolve => setTimeout(resolve, left));
     setScanBusy(false);        // 先徹底關掉遮罩…
     await waitForPaint();      // …等畫面更新…
     if (failure) {
+        if (scanHiddenModal) { openModal(scanHiddenModal); scanHiddenModal = null; }   // 失敗：把剛剛收起來的視窗放回來
         const message = '辨識失敗：' + friendlyScanError(failure);
         const editorOpen = typeof scanEdit !== 'undefined' && scanEdit && scanEdit.open;
         if (opts.keepEditorOnFail && editorOpen) {
-            if (confirm(message + '\n\n照片和標記都還留著。要直接重試嗎？')) {
+            // 用滑動確認視窗問要不要重試：原生 confirm 在部分 App 內建瀏覽器會「立刻回 true」，
+            // 失敗時就會變成無限自動重試，畫面一直開關閃爍
+            if (await swipeConfirm(message + '\n\n照片和標記都還留著。要直接重試嗎？', { title: '辨識失敗', label: '往右滑動重試' })) {
                 return runScanJob(getPayload, opts);
             }
-            // 選「取消」：回到照片編輯視窗，照片不會不見
+            // 按「取消」：回到照片編輯視窗，照片不會不見
+        } else if (typeof showToast === 'function') {
+            showToast(message);   // 不用 alert：App 內建瀏覽器會直接把 alert 關掉，看不到訊息
         } else {
-            alert(message);   // …才跳出錯誤訊息
+            alert(message);
         }
         return false;
     }
     const paste = document.getElementById('vocab-paste-modal');
     if (paste && paste.classList.contains('active')) paste.classList.remove('active', 'closing');   // 來自批次貼上：收起貼上視窗
+    scanHiddenModal = null;
     openScanPreview(words);
     return true;
 }
@@ -478,7 +503,7 @@ function buildScanUserText(includeNote, pastedText, imageCount, mode) {
         if (mode === 'full') {
             lines.push('注意：請處理圖片中整頁所有的單字，不要依手寫記號篩選。請完整提取詞性、釋義與補充內容（標題與解說文字不要當成單字）。');
         } else {
-            lines.push('注意：若圖片中有手寫圈選、螢光筆劃記或打勾標記，請「僅提取」被標記、圈選或打勾的單字；若整頁完全沒有任何標記，才處理整頁所有單字。請完整提取詞性、釋義與補充內容（標題與解說文字不要當成單字）。');
+            lines.push('注意：若圖片中有手寫圈選、螢光筆劃記、打勾或打叉標記，請「僅提取」被圈選、劃記或打勾的單字；被打叉（✗）的單字代表不要，即使旁邊還有其他記號也請略過；若整頁完全沒有任何標記，才處理整頁所有單字。請完整提取詞性、釋義與補充內容（標題與解說文字不要當成單字）。');
         }
     }
     if (!includeNote) lines.push('', '本次不需要補充內容：每個單字的 notes 一律輸出空字串 ""。');

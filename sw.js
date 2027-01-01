@@ -1,13 +1,13 @@
 // 離線快取：程式檔「有網路先抓最新、抓不到才用存起來的」，字型則「先用存起來的、背景更新」。
-// 更新版本時只要改 version.js，舊的快取會在啟用時被清掉。
-// 版本號從 version.js 讀（網頁也用同一個檔案），改版只要改那一個檔案。
-// 瀏覽器檢查 service worker 有沒有更新時，也會比對 importScripts 進來的檔案，所以改了 version.js 就會觸發更新。
-try { importScripts('version.js'); } catch (e) { /* 讀不到就用備用名稱 */ }
+// 更新版本時只要改 js/version.js，舊的快取會在啟用時被清掉。
+// 版本號從 js/version.js 讀（網頁也用同一個檔案），改版只要改那一個檔案。
+// 瀏覽器檢查 service worker 有沒有更新時，也會比對 importScripts 進來的檔案，所以改了 js/version.js 就會觸發更新。
+try { importScripts('js/version.js'); } catch (e) { /* 讀不到就用備用名稱 */ }
 const CACHE = 'study-planner-' + (typeof APP_VERSION === 'string' ? APP_VERSION : 'dev');
 const SHELL = [
-  './', 'index.html', 'style.css',
-  'version.js', 'fsrs.js', 'config-state.js', 'vocab-fsrs.js', 'extras.js', 'main.js', 'vocab-manage.js', 'vocab-quiz.js', 'vocab-scan.js', 'vocab-scan-edit.js',
-  'manifest.webmanifest', 'icon-192.png', 'icon-512.png', 'apple-touch-icon.png'
+  './', 'index.html', 'css/style.css',
+  'js/version.js', 'js/fsrs.js', 'js/config-state.js', 'js/vocab-fsrs.js', 'js/extras.js', 'js/main.js', 'js/vocab-manage.js', 'js/builtin-browser.js', 'js/vocab-picker.js', 'js/vocab-quiz.js', 'js/vocab-scan.js', 'js/vocab-scan-edit.js',
+  'manifest.webmanifest', 'assets/icon-192.png', 'assets/icon-512.png', 'assets/apple-touch-icon.png'
 ];
 
 self.addEventListener('install', (event) => {

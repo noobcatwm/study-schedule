@@ -34,7 +34,7 @@ applyFontSize();   // 載入時先套用，避免畫面先小後大地閃一下
 // ------------------------------------------
 function getWordStats() {
     try {
-        const o = JSON.parse(localStorage.getItem(DB_WORDSTATS) || '{}');
+        const o = JSON.parse(storeGetItem(DB_WORDSTATS) || '{}');
         return (o && typeof o === 'object' && !Array.isArray(o)) ? o : {};
     } catch (e) {
         return {};
@@ -42,7 +42,7 @@ function getWordStats() {
 }
 
 function saveWordStats(o) {
-    localStorage.setItem(DB_WORDSTATS, JSON.stringify(o));
+    storeSetItem(DB_WORDSTATS, JSON.stringify(o));
 }
 
 // 每次作答（單字卡自評、選擇題、拼寫、聽寫）都會記一筆
@@ -122,7 +122,7 @@ function renderTodayStats() {
 // 完成回饋：光暈環 + 粒子爆開；今天全部完成時更盛大
 // ------------------------------------------
 let lastPointer = null;
-document.addEventListener('pointerdown', (e) => { lastPointer = { x: e.clientX, y: e.clientY, t: Date.now() }; }, true);
+document.addEventListener('pointerdown', (e) => { lastPointer = { x: e.clientX, y: e.clientY, t: Date.now(), target: e.target }; }, true);
 
 function fxEnabled() {
     return !document.body.classList.contains('no-anim');
@@ -147,7 +147,7 @@ function burstAt(x, y, count = 14, dist = 64) {
     layer.appendChild(ring);
     setTimeout(() => ring.remove(), 800);
 
-    const colors = ['var(--primary-ink)', 'var(--success-green)', 'var(--warning-orange)'];
+    const colors = ['var(--primary-ink)', 'var(--primary)', 'var(--success-green)', 'var(--warning-orange)', 'var(--exam-red)', 'var(--text)'];
     for (let i = 0; i < count; i++) {
         const a = (Math.PI * 2 * i) / count + Math.random() * 0.5;
         const r = dist * (0.55 + Math.random() * 0.8);
@@ -180,7 +180,17 @@ function celebrateComplete(task) {
     if (!fxEnabled()) return;
     const recent = lastPointer && (Date.now() - lastPointer.t < 1500);
     const p = recent ? lastPointer : { x: window.innerWidth / 2, y: window.innerHeight / 2 };
-    burstAt(p.x, p.y, 14, 64);
+    burstAt(p.x, p.y, 16, 72);
+
+    // 派對打卡鈕：被按下的按鈕自己也彈一下
+    const target = recent && lastPointer.target;
+    const btn = target && target.closest ? target.closest('button') : null;
+    if (btn) {
+        btn.classList.remove('fx-pop');
+        void btn.offsetWidth;
+        btn.classList.add('fx-pop');
+        setTimeout(() => btn.classList.remove('fx-pop'), 520);
+    }
     if (navigator.vibrate) { try { navigator.vibrate(12); } catch (e) { /* 不支援就算了 */ } }
 
     const todayStr = todayString();
@@ -193,6 +203,280 @@ function celebrateComplete(task) {
 }
 
 // ------------------------------------------
+// 滑動確認鈕：取代破壞性操作的 confirm()
+// ------------------------------------------
+let swipeConfirmResolve = null;
+
+function cancelSwipeConfirm() {
+    const r = swipeConfirmResolve;
+    swipeConfirmResolve = null;
+    if (typeof closeModal === 'function') closeModal('swipe-confirm-modal');
+    if (r) r(false);
+}
+
+function swipeConfirm(message, opts = {}) {
+    return new Promise((resolve) => {
+        const modal = document.getElementById('swipe-confirm-modal');
+        const track = document.getElementById('swipe-confirm-track');
+        const knob = document.getElementById('swipe-confirm-knob');
+        const fill = document.getElementById('swipe-confirm-fill');
+        const label = document.getElementById('swipe-confirm-label');
+        const msg = document.getElementById('swipe-confirm-msg');
+        const title = document.getElementById('swipe-confirm-title');
+        if (!modal || !track || !knob || !fill || !label || !msg || !title) { resolve(window.confirm(message)); return; }
+
+        if (swipeConfirmResolve) { const prev = swipeConfirmResolve; swipeConfirmResolve = null; prev(false); }
+        swipeConfirmResolve = resolve;
+
+        title.textContent = opts.title || '確認';
+        msg.textContent = message;
+        label.textContent = opts.label || '往右滑動確認';
+
+        let dragging = false, startX = 0, pos = 0, finished = false;
+        const maxX = () => Math.max(0, track.clientWidth - knob.offsetWidth - 10);
+        const resetKnob = () => {
+            pos = 0;
+            knob.style.transform = 'translateX(0px)';
+            fill.style.width = (knob.offsetWidth + 10) + 'px';
+            label.style.opacity = '1';
+        };
+        const render = () => {
+            knob.style.transform = 'translateX(' + pos + 'px)';
+            fill.style.width = (pos + knob.offsetWidth + 10) + 'px';
+            const max = maxX();
+            const pct = max > 0 ? pos / max : 0;
+            label.style.opacity = String(Math.max(0, 1 - pct * 1.6));
+        };
+        const finish = () => {
+            finished = true;
+            track.classList.add('done');
+            knob.style.transform = 'translateX(' + maxX() + 'px)';
+            fill.style.width = '100%';
+            label.style.opacity = '';
+            const r = swipeConfirmResolve;
+            swipeConfirmResolve = null;
+            setTimeout(() => {
+                if (typeof closeModal === 'function') closeModal('swipe-confirm-modal');
+                if (r) r(true);
+            }, 420);
+        };
+        const onDown = (e) => {
+            if (finished) return;
+            dragging = true;
+            startX = e.clientX - pos;
+            track.classList.add('dragging');
+            try { knob.setPointerCapture(e.pointerId); } catch (err) { /* 不支援就算了 */ }
+            e.preventDefault();
+        };
+        const onMove = (e) => {
+            if (!dragging) return;
+            pos = Math.max(0, Math.min(maxX(), e.clientX - startX));
+            render();
+        };
+        const onUp = () => {
+            if (!dragging) return;
+            dragging = false;
+            track.classList.remove('dragging');
+            if (pos >= maxX() * 0.82) finish();
+            else resetKnob();
+        };
+
+        if (knob._swipeHandlers) {
+            knob.removeEventListener('pointerdown', knob._swipeHandlers.down);
+            knob.removeEventListener('pointermove', knob._swipeHandlers.move);
+            knob.removeEventListener('pointerup', knob._swipeHandlers.up);
+            knob.removeEventListener('pointercancel', knob._swipeHandlers.up);
+        }
+        knob._swipeHandlers = { down: onDown, move: onMove, up: onUp };
+        knob.addEventListener('pointerdown', onDown);
+        knob.addEventListener('pointermove', onMove);
+        knob.addEventListener('pointerup', onUp);
+        knob.addEventListener('pointercancel', onUp);
+
+        if (typeof openModal === 'function') openModal('swipe-confirm-modal');
+        track.classList.remove('dragging', 'done');
+        resetKnob();
+    });
+}
+
+// ------------------------------------------
+// CRT 點陣沙漏：AI 辨識中的載入動畫
+// 15×15 細點陣：玻璃框是柔光、沙比較亮也比較亮一點；沙向下漏、漏完平滑倒轉再漏
+// 每顆點各自用正弦波微微呼吸（不突然跳明暗），頸部有正在掉的一粒沙
+// ------------------------------------------
+function initCrtHourglass(canvas) {
+    if (!canvas || !canvas.getContext) return;
+    const ctx = canvas.getContext('2d');
+    if (!ctx) return;
+
+    const N = 15;                       // 15x15 點陣
+    const HALF = (N - 1) / 2;           // 中間那條線（7）
+    const DOT = 5, GAP = 3;             // 點的直徑與間距
+    const PITCH = DOT + GAP;
+    const GRID = N * DOT + (N - 1) * GAP;   // 117：沙漏大小
+    const SIZE = 168;                   // 畫布留邊，倒轉到 45° 時四角才不會被切掉
+    const OFF = (SIZE - GRID) / 2;
+    const R = DOT / 2;
+    const PAD = 10;
+    const SPR = DOT + PAD * 2;          // 一顆點的貼圖大小（含光暈）
+    const dpr = Math.min(3, window.devicePixelRatio || 1);
+    canvas.width = Math.round(SIZE * dpr);
+    canvas.height = Math.round(SIZE * dpr);
+    ctx.scale(dpr, dpr);
+
+    const dots = [];
+    for (let r = 0; r < N; r++) {
+        for (let c = 0; c < N; c++) {
+            let kind;
+            if (r === 0 || r === N - 1) {
+                kind = 'frame';                        // 上下底座
+            } else {
+                const edge = Math.min(r, N - 1 - r);   // 到最靠近的底座的距離
+                if (c < edge || c > N - 1 - edge) kind = 'gap';
+                else if (c === edge || c === N - 1 - edge) kind = 'frame';   // 玻璃壁
+                else if (r < HALF) kind = 'top';       // 上半部的沙
+                else if (r > HALF) kind = 'bottom';    // 下半部的沙
+                else kind = 'gap';
+            }
+            dots.push({
+                r: r, c: c, kind: kind, order: 0,
+                x: OFF + c * PITCH + R,
+                y: OFF + r * PITCH + R,
+                phase: Math.random() * Math.PI * 2,         // 每顆點自己的明暗節奏
+                speed: 0.9 + Math.random() * 1.5
+            });
+        }
+    }
+
+    // 點的順序：topOrder 由上往下、botOrder 由下往上，每一列都先中間再往兩側
+    const topOrder = dots.filter(d => d.kind === 'top').sort((a, b) => a.r !== b.r ? a.r - b.r : Math.abs(a.c - HALF) - Math.abs(b.c - HALF));
+    topOrder.forEach((d, i) => { d.order = i; });
+    const botOrder = dots.filter(d => d.kind === 'bottom').sort((a, b) => a.r !== b.r ? b.r - a.r : Math.abs(a.c - HALF) - Math.abs(b.c - HALF));
+    botOrder.forEach((d, i) => { d.order = i; });
+
+    // 先畫好「沙（亮、含光暈）」「玻璃框（柔光）」「暗點」貼圖，每一幀直接貼，不用每幀重算 shadowBlur
+    let sprites = null, inkNow = '';
+    function buildSprites() {
+        const ink = (getComputedStyle(canvas).getPropertyValue('--primary-ink') || '').trim() || '#a6d4ff';
+        if (sprites && ink === inkNow) return;
+        inkNow = ink;
+        const mk = (fill, blur, scale) => {
+            const s = document.createElement('canvas');
+            s.width = Math.round(SPR * dpr);
+            s.height = Math.round(SPR * dpr);
+            const c2 = s.getContext('2d');
+            c2.scale(dpr, dpr);
+            c2.fillStyle = fill;
+            if (blur) { c2.shadowColor = ink; c2.shadowBlur = blur; }
+            c2.beginPath();
+            c2.arc(SPR / 2, SPR / 2, R * (scale || 1), 0, Math.PI * 2);
+            c2.fill();
+            c2.fill();   // 再畫一次，確保圓心夠亮
+            return s;
+        };
+        sprites = {
+            sand: mk(ink, 7),
+            glass: mk(ink, 3),
+            dim: mk('#16283a', 0, 0.85)
+        };
+    }
+
+    let p = 0, dir = 1, flips = 0, phase = 'drain', phaseT = 0, rot = 0;
+    let last = performance.now();
+    const DRAIN_S = 3.0, HOLD_S = 0.5, FLIP_S = 0.95;
+
+    let wasVisible = false;
+    function tick(now) {
+        if (!canvas.offsetParent) {   // 視窗收起來時不做動畫
+            wasVisible = false;
+            last = now;
+            setTimeout(() => requestAnimationFrame(tick), 300);
+            return;
+        }
+        if (!wasVisible) { wasVisible = true; buildSprites(); }   // 每次打開先抓目前的主題色
+        const dt = Math.min(0.05, (now - last) / 1000);
+        last = now;
+
+        let drawRot = rot;
+        if (phase === 'drain') {
+            p += dir * dt / DRAIN_S;
+            if (dir > 0 ? p >= 1 : p <= 0) { p = dir > 0 ? 1 : 0; phase = 'hold'; phaseT = 0; }
+        } else if (phase === 'hold') {
+            phaseT += dt;
+            if (phaseT >= HOLD_S) { phase = 'flip'; phaseT = 0; flips += 1; }
+        } else {
+            phaseT += dt;
+            const q = Math.min(1, phaseT / FLIP_S);
+            const e = q < 0.5 ? 4 * q * q * q : 1 - Math.pow(-2 * q + 2, 3) / 2;   // easeInOutCubic
+            drawRot = rot + 180 * e;
+            if (q >= 1) { rot += 180; phase = 'drain'; dir = -dir; drawRot = rot; }   // 倒轉完成，往反方向漏回另一邊
+        }
+
+        const keepTop = Math.round((1 - p) * topOrder.length);
+        const fillBot = Math.round(p * botOrder.length);
+        const upside = flips % 2 === 1;     // 奇數次倒轉＝畫面上下顛倒
+        const animOn = typeof fxEnabled === 'function' ? fxEnabled() : true;
+        const flowing = phase === 'drain' && (dir > 0 ? p < 0.985 : p > 0.015);
+        const fallStep = Math.floor(now / 70) % 6;
+        const streamRow = flowing ? (upside ? HALF - fallStep : HALF + fallStep) : -1;   // 從頸部往下掉的那一粒
+        const t = now / 1000;
+
+        ctx.clearRect(0, 0, SIZE, SIZE);
+        ctx.save();
+        ctx.translate(SIZE / 2, SIZE / 2);
+        ctx.rotate(drawRot * Math.PI / 180);
+        ctx.translate(-SIZE / 2, -SIZE / 2);
+
+        for (let i = 0; i < dots.length; i++) {
+            const d = dots[i];
+            let sand = false;
+            if (d.kind === 'top') sand = upside ? d.order < keepTop : d.order >= topOrder.length - keepTop;
+            else if (d.kind === 'bottom') sand = upside ? d.order >= botOrder.length - fillBot : d.order < fillBot;
+            if (d.c === HALF && d.r === streamRow && d.kind !== 'gap') sand = true;
+            const wave = 0.5 + 0.5 * Math.sin(t * d.speed + d.phase);
+
+            if (sand) {
+                // 沙：亮、微微呼吸
+                ctx.globalAlpha = animOn ? (0.72 + 0.28 * wave) : 0.95;
+                ctx.drawImage(sprites.sand, d.x - SPR / 2, d.y - SPR / 2, SPR, SPR);
+            } else if (d.kind === 'frame') {
+                // 玻璃框：柔光；漏沙時頸部再亮一點
+                const neck = (d.r === HALF && d.c === HALF && flowing) ? 0.25 : 0;
+                ctx.globalAlpha = Math.min(1, (animOn ? (0.38 + 0.2 * wave) : 0.55) + neck);
+                ctx.drawImage(sprites.glass, d.x - SPR / 2, d.y - SPR / 2, SPR, SPR);
+            } else if (d.kind === 'top' || d.kind === 'bottom') {
+                ctx.globalAlpha = 0.12;   // 空著的玻璃球內部
+                ctx.drawImage(sprites.dim, d.x - SPR / 2, d.y - SPR / 2, SPR, SPR);
+            } else {
+                ctx.globalAlpha = 0.06;   // 沙漏外面的點陣底紋
+                ctx.drawImage(sprites.dim, d.x - SPR / 2, d.y - SPR / 2, SPR, SPR);
+            }
+        }
+        ctx.restore();
+        ctx.globalAlpha = 1;
+        requestAnimationFrame(tick);
+    }
+    requestAnimationFrame(tick);
+}
+initCrtHourglass(document.getElementById('crt-loader-canvas'));
+
+// ------------------------------------------
+// 共用沙漏載入遮罩：AI 辨識與讀取內建單字庫共用同一個 CRT 沙漏動畫
+// ------------------------------------------
+function showHourglassLoading(title, subtitle) {
+    const titleEl = document.getElementById('vocab-loading-title');
+    const subtitleEl = document.getElementById('vocab-loading-subtitle');
+    if (titleEl) titleEl.textContent = title || '';
+    if (subtitleEl) subtitleEl.textContent = subtitle || '';
+    if (document.getElementById('vocab-scan-loading')) openModal('vocab-scan-loading');
+}
+
+function hideHourglassLoading() {
+    const overlay = document.getElementById('vocab-scan-loading');
+    if (overlay) overlay.classList.remove('active', 'closing');
+}
+
+// ------------------------------------------
 // 統計頁
 // ------------------------------------------
 function weekStartStr(dateStr) {
@@ -200,9 +484,10 @@ function weekStartStr(dateStr) {
     return addDaysStr(dateStr, -d.getDay());   // 週日開頭，跟日曆一致
 }
 
-function renderStats() {
+async function renderStats() {
     const root = document.getElementById('stats-root');
     if (!root) return;
+    if (typeof ensureAllBuiltinLoaded === 'function') await ensureAllBuiltinLoaded();
     const todayStr = todayString();
 
     // ---- 每週完成率（最近 8 週；只算到今天為止到期的計畫）----
@@ -589,7 +874,7 @@ if ('serviceWorker' in navigator && /^https?:$/.test(location.protocol)) {
 // ==========================================
 // iOS 主畫面 App 的狀態列樣式（apple-mobile-web-app-status-bar-style）
 //   black 深色不透明（預設）| default 淺色不透明 | translucent 透明（內容延伸到狀態列下面）
-// iOS 26/27 會在畫面最上方蓋一層系統模糊，只有不透明、固定、滿版的標題列能讓它消失（見 style.css 的 .header-area）。
+// iOS 26/27 會在畫面最上方蓋一層系統模糊，只有不透明、固定、滿版的標題列能讓它消失（見 css/style.css 的 .header-area）。
 // 這個設定 iOS 通常在啟動 App 時才讀，所以改完要完全關掉再開。
 // ==========================================
 const DB_STATUSBAR = 'statusBarStyle_V5';

@@ -20,16 +20,70 @@ const DB_FSRS_BALANCE = `fsrsBalance_${DB_VERSION}`;       // 自動平衡複習
 const DB_FSRS_REST = `fsrsRest_${DB_VERSION}`;             // 休息日 [{ from, to }]
 const DB_FSRS_DONE = `fsrsDoneToday_${DB_VERSION}`;        // 今天已經複習了幾個「到期」的單字 { date, n }
 
+// FSRS 卡片精簡儲存格式：{ v:2, ids:[單字編號...], cards:[[s,d,reps,lapses,lastReview,dueDate]...] }
+// 不儲存重複的欄位名稱，再用 LZ 無損壓縮；舊的物件格式仍可直接讀取。
+function serializeFsrsCardsForStorage(cards) {
+    const src = (cards && typeof cards === 'object') ? cards : {};
+    const ids = [];
+    const rows = [];
+    Object.keys(src).forEach(id => {
+        const card = src[id];
+        if (!card || typeof card !== 'object') return;
+        ids.push(id);
+        rows.push([
+            Number(card.s) || 0,
+            Number(card.d) || 0,
+            Number(card.reps) || 0,
+            Number(card.lapses) || 0,
+            Number(card.lastReview) || 0,
+            String(card.dueDate || '')
+        ]);
+    });
+    return JSON.stringify({ v: 2, ids: ids, cards: rows });
+}
+
+function parseFsrsCardsStored(text) {
+    if (!text) return {};
+    let parsed = null;
+    try { parsed = JSON.parse(text); } catch (e) { return {}; }
+    if (!parsed || typeof parsed !== 'object') return {};
+    if (Array.isArray(parsed.ids) && Array.isArray(parsed.cards)) {
+        const out = {};
+        parsed.ids.forEach((id, i) => {
+            const row = parsed.cards[i];
+            if (!id || !Array.isArray(row)) return;
+            out[id] = {
+                s: Number(row[0]) || 0,
+                d: Number(row[1]) || 0,
+                reps: Number(row[2]) || 0,
+                lapses: Number(row[3]) || 0,
+                lastReview: Number(row[4]) || 0,
+                dueDate: String(row[5] || '')
+            };
+        });
+        return out;
+    }
+    const out = {};
+    Object.keys(parsed).forEach(id => {
+        const card = parsed[id];
+        if (!card || typeof card !== 'object') return;
+        out[id] = Object.assign({}, card);
+    });
+    return out;
+}
+
 let fsrsCards = {};
 try {
-    const o = JSON.parse(localStorage.getItem(DB_FSRS_CARDS) || '{}');
-    if (o && typeof o === 'object' && !Array.isArray(o)) fsrsCards = o;
+    const stored = (typeof storeGetItem === 'function') ? storeGetItem(DB_FSRS_CARDS) : localStorage.getItem(DB_FSRS_CARDS);
+    fsrsCards = parseFsrsCardsStored(stored || '');
 } catch (e) { fsrsCards = {}; }
 
 function fsrsReady() { return typeof FSRS !== 'undefined' && FSRS && typeof FSRS.reviewCard === 'function'; }
 
 function saveFsrsCards() {
-    localStorage.setItem(DB_FSRS_CARDS, JSON.stringify(fsrsCards));
+    const text = serializeFsrsCardsForStorage(fsrsCards);
+    if (typeof storeSetItem === 'function') storeSetItem(DB_FSRS_CARDS, text);
+    else localStorage.setItem(DB_FSRS_CARDS, text);
 }
 
 function replaceFsrsCards(obj) {
@@ -60,14 +114,14 @@ let fsrsRestCache = null;
 function getFsrsRest() {
     if (fsrsRestCache) return fsrsRestCache;
     let arr = [];
-    try { arr = JSON.parse(localStorage.getItem(DB_FSRS_REST) || '[]'); } catch (e) { arr = []; }
+    try { arr = JSON.parse(storeGetItem(DB_FSRS_REST) || '[]'); } catch (e) { arr = []; }
     if (!Array.isArray(arr)) arr = [];
     fsrsRestCache = arr.filter(r => r && /^\d{4}-\d\d-\d\d$/.test(r.from) && /^\d{4}-\d\d-\d\d$/.test(r.to) && r.from <= r.to);
     return fsrsRestCache;
 }
 function saveFsrsRest(arr) {
     fsrsRestCache = null;
-    localStorage.setItem(DB_FSRS_REST, JSON.stringify(arr));
+    storeSetItem(DB_FSRS_REST, JSON.stringify(arr));
 }
 function isFsrsRestDay(d) { return getFsrsRest().some(r => r.from <= d && d <= r.to); }
 // 到期日落在休息日裡，實際上要等到休息結束的隔天
@@ -87,13 +141,13 @@ function fsrsEffectiveDue(d) {
 // 今天已經複習了幾個到期的單字（用來扣每日上限）
 function getFsrsDoneToday() {
     try {
-        const o = JSON.parse(localStorage.getItem(DB_FSRS_DONE) || 'null');
+        const o = JSON.parse(storeGetItem(DB_FSRS_DONE) || 'null');
         if (o && o.date === todayString() && Number.isFinite(o.n)) return o.n;
     } catch (e) { /* 當作 0 */ }
     return 0;
 }
 function addFsrsDone(n) {
-    localStorage.setItem(DB_FSRS_DONE, JSON.stringify({ date: todayString(), n: getFsrsDoneToday() + n }));
+    storeSetItem(DB_FSRS_DONE, JSON.stringify({ date: todayString(), n: getFsrsDoneToday() + n }));
 }
 function fsrsQuotaLeft() {
     const cap = getFsrsDailyCap();
@@ -180,10 +234,10 @@ function syncFsrsSettingsControls() {
     renderFsrsRestList();
 }
 
-function resetFsrsProgress() {
+async function resetFsrsProgress() {
     const n = Object.keys(fsrsCards).length;
     if (n === 0) return alert('目前沒有任何複習進度。');
-    if (!confirm(`確定要重設所有單字的複習進度嗎？\n共 ${n} 個單字的記憶狀態會被清除（單字本身、錯題本與統計不受影響），之後重新答題才會重新開始排程。`)) return;
+    if (!(await swipeConfirm(`要重設所有單字的複習進度嗎？\n共 ${n} 個單字的記憶狀態會被清除（單字本身、錯題本與統計不受影響），之後重新答題才會重新開始排程。`, { title: '重設複習進度', label: '往右滑動重設', danger: true }))) return;
     fsrsPending.clear();
     replaceFsrsCards({});
     renderFsrsCard();
@@ -385,7 +439,8 @@ function getFsrsCalendarCounts() {
 
 // ---------- 重新分配 ----------
 // 把所有單字的到期日重新攤開：每天最多 cap 個、避開休息日；只會往後挪，不會提前。
-function redistributeFsrs() {
+async function redistributeFsrs() {
+    await ensureFsrsBuiltinWords();
     const entries = fsrsLiveEntries();
     if (entries.length === 0) return alert('目前沒有任何複習進度。');
     let cap = getFsrsDailyCap();
@@ -413,8 +468,13 @@ function redistributeFsrs() {
     alert(moved > 0 ? `已重新分配：${moved} 個單字的複習日被調整。` : '目前的分配已經符合上限，沒有需要調整的單字。');
 }
 
+async function ensureFsrsBuiltinWords() {
+    if (typeof ensureBuiltinFsrsLoaded === 'function') await ensureBuiltinFsrsLoaded();
+}
+
 // ---------- 開始複習 ----------
-function startFsrsReview(groupId, aheadDays) {
+async function startFsrsReview(groupId, aheadDays) {
+    await ensureFsrsBuiltinWords();
     const src = aheadDays > 0 ? getFsrsAhead(aheadDays) : getFsrsDue();
     const entry = src.find(x => x.group.groupId === groupId);
     if (!entry) return alert('這個單字庫目前沒有可以複習的單字。');
@@ -450,14 +510,16 @@ function startFsrsReview(groupId, aheadDays) {
 }
 
 // 「今天」畫面的按鈕：只有一個單字庫到期就直接開始，多個就讓使用者選
-function startFsrsReviewAuto() {
+async function startFsrsReviewAuto() {
+    await ensureFsrsBuiltinWords();
     const due = getFsrsDue();
     if (due.length === 0) return alert('今天沒有到期的單字。');
     if (due.length === 1) return startFsrsReview(due[0].group.groupId);
     openFsrsModal();
 }
 
-function openFsrsModal() {
+async function openFsrsModal() {
+    await ensureFsrsBuiltinWords();
     const due = getFsrsDue();
     const list = document.getElementById('fsrs-list');
     if (!list) return;
@@ -514,30 +576,9 @@ function updateFsrsButton() {
     btn.textContent = n > 0 ? `單字複習（${n}）` : '單字複習';
 }
 
+// 今天畫面已移除單字複習卡片，只更新「單字」畫面的「單字複習」按鈕數字
 function renderFsrsCard() {
     updateFsrsButton();
-    const box = document.getElementById('today-fsrs');
-    if (!box) return;
-    const sim = fsrsSimulate(2);
-    const due = sim[0].count, backlog = sim[0].backlog, tomorrow = sim[1].count;
-    const total = Object.keys(fsrsCards).length;
-    const rest = isFsrsRestDay(todayString());
-    let text;
-    if (rest) text = '今天是休息日，單字複習順延' + (backlog > 0 ? `（${backlog} 個等著複習）` : '');
-    else if (due > 0) text = `今天有 ${due} 個單字到期` + (backlog > 0 ? `，另有 ${backlog} 個順延到之後` : '');
-    else if (backlog > 0) text = `今天的複習上限已完成，還有 ${backlog} 個順延到之後`;
-    else if (total === 0) text = '學過的單字，會依記憶曲線自動安排複習';
-    else text = '今天沒有到期的單字' + (tomorrow > 0 ? `，明天 ${tomorrow} 個` : '');
-    const showAhead = due === 0 && getFsrsAhead(3).length > 0;
-    box.innerHTML = `
-        <div style="display: flex; align-items: center; gap: 12px;">
-            <div style="flex: 1; min-width: 0;">
-                <div class="ts-title">單字複習</div>
-                <div class="ts-line">${text}</div>
-            </div>
-            ${due > 0 ? '<button type="button" class="action-btn" style="background: var(--primary); color: #fff; flex-shrink: 0;" onclick="startFsrsReviewAuto()">開始複習</button>' : ''}
-            ${showAhead ? '<button type="button" class="action-btn" style="flex-shrink: 0;" onclick="openFsrsModal()">提前複習</button>' : ''}
-        </div>`;
 }
 
 
@@ -576,9 +617,10 @@ function masteryUnits() {
     return (group.units || []).filter(u => !masteryCtx.unitId || u.id === masteryCtx.unitId);
 }
 
-function openMasteryModal(groupId, unitId) {
+async function openMasteryModal(groupId, unitId) {
     masteryCtx = { groupId: groupId, unitId: unitId || null };
     masterySel.clear();
+    if (typeof ensureBuiltinGroupLoaded === 'function') await ensureBuiltinGroupLoaded(groupId);
     const group = vocabBanks.find(g => g.groupId === groupId);
     const unit = unitId ? doubleFind(unitId) : null;
     const t = document.getElementById('mastery-title');

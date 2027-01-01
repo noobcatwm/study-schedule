@@ -264,7 +264,12 @@ function applyVocabLayout() {
     // 欄位標題行只在直排檢視需要（橫排時每個欄位有自己的 placeholder）
     ['vocab-input-header', 'vocab-detail-header'].forEach(id => {
         const el = document.getElementById(id);
-        if (el) el.classList.toggle('hidden', isStack);
+        if (!el) return;
+        if (id === 'vocab-detail-header') {
+            const detailModal = document.getElementById('vocab-detail-modal');
+            if (detailModal && detailModal.classList.contains('vocab-readonly')) { el.classList.add('hidden'); return; }
+        }
+        el.classList.toggle('hidden', isStack);
     });
 
     // 按鈕文字顯示「按下後會切換成什麼」
@@ -486,18 +491,26 @@ function fillVocabRows(containerId, words) {
 // ------------------------------------------
 // 任務 → 輸入單字
 // ------------------------------------------
-function openVocabInput(taskId) {
+async function openVocabInput(taskId) {
     const task = tasks.find(t => t.id === taskId);
     if (!task) return;
 
     currentWorkingTask = task;
+    await ensureBuiltinUnitLoaded(task.vocabBankId);
 
     const titleEl = document.getElementById('vocab-input-title');
     if (titleEl) titleEl.textContent = `輸入單字：${task.title}`;
 
     const inputBank = task.vocabBankId ? doubleFind(task.vocabBankId) : null;
+    const readonly = !!(inputBank && isBuiltinUnitId(inputBank.id));
     setRowsWordFont('vocab-input-rows-container', (inputBank && inputBank.vocabFont) || task.vocabFont);
     fillVocabRows('vocab-input-rows-container', getWordsForTask(task));
+    if (titleEl) titleEl.textContent = readonly ? `檢視單字（唯讀）：${task.title}` : `輸入單字：${task.title}`;
+    const modal = document.getElementById('vocab-input-modal');
+    if (modal) {
+        modal.querySelectorAll('#vocab-input-rows-container input, #vocab-input-rows-container textarea, #vocab-input-rows-container .vocab-act')
+            .forEach(el => { el.disabled = readonly; });
+    }
     openModal('vocab-input-modal');
     applyVocabLayout();
 }
@@ -506,7 +519,44 @@ function saveVocabInput() {
     const newWords = collectVocabRows('vocab-input-rows-container');
 
     if (currentWorkingTask) {
+        // 自訂路徑的「新增單元」：輸入或拍照抓完單字後才建立單元
+        if (currentWorkingTask.__customPathGroupId) {
+            const group = vocabBanks.find(g => g.groupId === currentWorkingTask.__customPathGroupId);
+            if (!group) {
+                alert('找不到這個單字庫，無法新增單元。');
+                return;
+            }
+            if (newWords.length === 0) {
+                alert('請至少輸入一個單字。');
+                return;
+            }
+            group.units = group.units || [];
+            const unit = {
+                groupId: group.groupId,
+                groupName: group.groupName || '單字庫',
+                id: currentWorkingTask.vocabBankId,
+                name: currentWorkingTask.__customPathUnitName || customPathNextUnitName(group),
+                words: newWords,
+                createdAt: Date.now(),
+                vocabFont: currentWorkingTask.vocabFont || group.vocabFont || 'default'
+            };
+            group.units = group.units.filter(u => u.id !== unit.id);
+            group.units.push(unit);
+            saveVocabBanks();
+            if (typeof builtinPathMarkUnitAdded === 'function') {
+                builtinPathMarkUnitAdded(builtinPathMetaKeyForCustom(group.groupId), unit.id);
+            }
+            currentWorkingTask = null;
+            closeModal('vocab-input-modal');
+            if (typeof saveAndRefresh === 'function') saveAndRefresh();
+            if (typeof refreshBuiltinPathView === 'function') refreshBuiltinPathView();
+            return;
+        }
         const bankId = currentWorkingTask.vocabBankId;
+        if (isBuiltinUnitId(bankId)) {
+            closeModal('vocab-input-modal');
+            return;
+        }
         const bank = bankId ? doubleFind(bankId) : null;
 
         if (!bank) {
@@ -535,16 +585,18 @@ function saveVocabInput() {
 // ------------------------------------------
 // 刷單字（熟 / 不熟）
 // ------------------------------------------
-function startVocabSession(taskId) {
+async function startVocabSession(taskId) {
     const task = tasks.find(t => t.id === taskId);
     if (!task) return;
+    await ensureBuiltinUnitLoaded(task.vocabBankId);
     launchVocabSession(task);
 }
 
 // 從「單字」畫面的單元直接開始測驗（沒有對應的計畫）：
 // 用一個暫時的「練習」任務走同一套流程（依主題的學習模式：單字卡，或選擇題 / 聽寫 / 拼寫），
 // 結束時不會標記任何計畫完成，也不會新增待複習單字任務。
-function startVocabUnitSession(unitId) {
+async function startVocabUnitSession(unitId) {
+    await ensureBuiltinUnitLoaded(unitId);
     const unit = doubleFind(unitId);
     if (!unit) {
         alert('找不到該單字庫！');
@@ -596,7 +648,7 @@ function launchVocabSession(task) {
 // 單字卡 1 檔 = 全部單字，但受「最大題數」限制：超過就隨機抽這麼多張（待複習單字任務不受限）
 // 舊版「待複習單字」任務與 FSRS 複習不受最大題數限制
 function isUncappedTask(task) {
-    return task.type === 'vocab_review' || task.type === 'fsrs_review';
+    return task.type === 'vocab_review' || task.type === 'fsrs_review' || !!task.pathUnit;
 }
 
 function limitFlashcardWords(words, task) {
@@ -909,7 +961,7 @@ function viewVocabWords(taskId) {
     openVocabGroupDetail(taskId);
 }
 
-function openVocabGroupDetail(taskId) {
+async function openVocabGroupDetail(taskId) {
     closeModal('vocab-units-modal');
 
     const task = tasks.find(t => t.id === taskId);
@@ -918,26 +970,45 @@ function openVocabGroupDetail(taskId) {
         return;
     }
 
-    const bank = task.vocabBankId ? doubleFind(task.vocabBankId) : null;
+    let bank = task.vocabBankId ? doubleFind(task.vocabBankId) : null;
+    if (!bank && task.vocabBankId) {
+        await ensureBuiltinUnitLoaded(task.vocabBankId);
+        bank = doubleFind(task.vocabBankId);
+    }
     if (!bank) {
         alert('這個任務尚未綁定任何單字庫，或單字庫已被移除！');
         return;
     }
 
     currentWorkingBankId = bank.id;
+    const readonly = task.type !== 'vocab_review' && isReadonlyVocabBank(bank);
+    let words = getWordsForTask(task);
+    if (readonly) {
+        const briefWords = await readonlyBriefWordsForBank(bank);
+        if (briefWords) words = briefWords;
+        else {
+            await ensureBuiltinUnitLoaded(task.vocabBankId);
+            words = getWordsForTask(task);
+        }
+    } else if (task.vocabBankId) {
+        await ensureBuiltinUnitLoaded(task.vocabBankId);
+        words = getWordsForTask(task);
+    }
 
     const titleEl = document.getElementById('vocab-detail-title');
     if (titleEl) {
         titleEl.innerText = (task.type === 'vocab_review')
             ? `編輯單字庫：待複習單字 (${bank.name})`
-            : `編輯單字庫：${bank.name}`;
+            : (readonly ? `檢視單字庫（唯讀）：${bank.name}` : `編輯單字庫：${bank.name}`);
     }
 
     const fontSelect = document.getElementById('vocab-font-select');
     if (fontSelect) fontSelect.value = bank.vocabFont || 'default';
 
     setRowsWordFont('vocab-rows-container', bank.vocabFont);
-    fillVocabRows('vocab-rows-container', getWordsForTask(task));
+    if (readonly) renderReadonlyVocabGrid(words, bank.vocabFont);
+    else fillVocabRows('vocab-rows-container', words);
+    setVocabDetailReadonly(readonly);
     openModal('vocab-detail-modal');
     applyVocabLayout();
 }
@@ -958,6 +1029,26 @@ function updateVocabColsButton() {
     if (b) b.textContent = getVocabCols() === 2 ? '單欄' : '雙欄';   // 顯示「按下後會切換成什麼」
 }
 
+function openVocabGroupView(groupId) {
+    const group = vocabBanks.find(g => g.groupId === groupId);
+    if (!group) return;
+    if (!isBuiltinGroup(group) && typeof enterCustomPath === 'function') {
+        enterCustomPath(groupId);
+        return;
+    }
+    openVocabUnitsModal(groupId);
+}
+
+// 單字庫列表只顯示使用者自己新建的單字庫：內建（英文／日文詞彙 LV）與混成單字庫都不列在清單上，
+// 改從「內建單字庫」入口查看；熟悉度挑選收錄的「混級單字」仍會顯示。
+function isVocabListHiddenGroup(group) {
+    if (!group) return true;
+    if (isBuiltinGroup(group)) return true;
+    const gid = String(group.groupId || '');
+    if (gid === 'builtin_mixed_pick') return false;
+    return gid.startsWith('builtin_');
+}
+
 // 第一層：主題列表（直接畫在「單字」畫面上，不再是 Modal）
 function renderVocabManager() {
     const listContainer = document.getElementById('vocab-group-list');
@@ -967,14 +1058,41 @@ function renderVocabManager() {
     if (typeof updateFsrsButton === 'function') updateFsrsButton();
     onVocabSearch();
 
-    if (vocabBanks.length === 0) {
-        listContainer.innerHTML = '<p style="text-align:center; opacity:0.5; padding: 20px 0;">目前沒有任何單字庫</p>';
-    }
-
     listContainer.classList.toggle('cols-1', getVocabCols() === 1);
     updateVocabColsButton();
 
-    vocabBanks.forEach((group, gi) => {
+    // 內建單字庫入口：放在單字庫列表最上方，使用主題色
+    const builtinLangCounts = { en: 0, ja: 0 };
+    BUILTIN_VOCAB_LEVELS.forEach(meta => {
+        builtinLangCounts[meta.lang === 'ja' ? 'ja' : 'en']++;
+    });
+    const builtinParts = [];
+    if (builtinLangCounts.en) builtinParts.push(`英文 ${builtinLangCounts.en} LV`);
+    if (builtinLangCounts.ja) builtinParts.push(`日文 ${builtinLangCounts.ja} LV`);
+
+    const builtinEntry = document.createElement('button');
+    builtinEntry.type = 'button';
+    builtinEntry.className = 'builtin-entry-btn';
+    builtinEntry.setAttribute('aria-label', '內建單字庫');
+    builtinEntry.onclick = function () { openBuiltinBrowser(); };
+    builtinEntry.innerHTML = `
+        <span class="be-text">
+            <span class="be-title">內建單字庫</span>
+            <span class="be-sub">${escapeHtml(builtinParts.join('・'))}</span>
+        </span>
+        <span class="be-arrow" aria-hidden="true">›</span>`;
+    listContainer.appendChild(builtinEntry);
+
+    const visibleGroups = vocabBanks.filter(group => !isVocabListHiddenGroup(group));
+
+    if (visibleGroups.length === 0) {
+        const empty = document.createElement('p');
+        empty.style.cssText = 'text-align:center; opacity:0.5; padding:20px 0;';
+        empty.textContent = '目前沒有任何單字庫';
+        listContainer.appendChild(empty);
+    }
+
+    visibleGroups.forEach((group, gi) => {
         const unitCount = (group.units || []).length;
 
         const row = document.createElement('div');
@@ -986,8 +1104,8 @@ function renderVocabManager() {
                 <span style="display: block; font-size: 0.85rem; opacity: 0.7;">${unitCount} 個單元，${describeVocabMode(group)}</span>
             </div>
             <div class="vg-actions">
-                ${movePairHtml(`moveVocabGroup('${group.groupId}', -1)`, `moveVocabGroup('${group.groupId}', 1)`, gi === 0, gi === vocabBanks.length - 1)}
-                ${iconBtn('list', '檢視單元', `openVocabUnitsModal('${group.groupId}')`, { style: 'flex: 1;' })}
+                ${movePairHtml(`moveVocabGroup('${group.groupId}', -1)`, `moveVocabGroup('${group.groupId}', 1)`, gi === 0, gi === visibleGroups.length - 1)}
+                ${iconBtn('list', '進入路徑', `openVocabGroupView('${group.groupId}')`, { style: 'flex: 1;' })}
                 ${iconBtn('checkCircle', '標記熟練（批次）', `openMasteryModal('${group.groupId}')`, { style: 'flex: 1;' })}
                 ${iconBtn('trash', '刪除', `deleteVocabGroup('${group.groupId}')`, { cls: 'delete-btn', style: 'flex: 1;' })}
             </div>
@@ -998,10 +1116,13 @@ function renderVocabManager() {
 
 // 單字庫（主題）上下移動
 function moveVocabGroup(groupId, dir) {
-    const i = vocabBanks.findIndex(g => g.groupId === groupId);
+    const visible = vocabBanks.filter(group => !isVocabListHiddenGroup(group));
+    const i = visible.findIndex(g => g.groupId === groupId);
     const j = i + dir;
-    if (i < 0 || j < 0 || j >= vocabBanks.length) return;
-    [vocabBanks[i], vocabBanks[j]] = [vocabBanks[j], vocabBanks[i]];
+    if (i < 0 || j < 0 || j >= visible.length) return;
+    const a = vocabBanks.indexOf(visible[i]);
+    const b = vocabBanks.indexOf(visible[j]);
+    [vocabBanks[a], vocabBanks[b]] = [vocabBanks[b], vocabBanks[a]];
     saveVocabBanks();
     renderVocabManager();
 }
@@ -1010,6 +1131,7 @@ function moveVocabGroup(groupId, dir) {
 function moveVocabUnit(unitId, dir) {
     const group = vocabBanks.find(g => g.groupId === currentSelectedGroupId);
     if (!group || !Array.isArray(group.units)) return;
+    if (isBuiltinGroup(group)) return alert('內建單字庫是唯讀的，不能調整單元順序。');
     const i = group.units.findIndex(u => u.id === unitId);
     const j = i + dir;
     if (i < 0 || j < 0 || j >= group.units.length) return;
@@ -1018,58 +1140,649 @@ function moveVocabUnit(unitId, dir) {
     openVocabUnitsModal(currentSelectedGroupId);
 }
 
-// 「單字」畫面 → 新增單字庫：一次建立多個空白單元，單字之後再到單元裡輸入
+// 「單字」畫面 → 新增單字庫：建立單字庫後進入自訂路徑，單元再用輸入或拍照抓單字新增
 function openVocabCreateModal() {
     document.getElementById('vocab-create-name').value = '';
-    document.getElementById('vocab-create-start').value = 1;
-    document.getElementById('vocab-create-count').value = 5;
     document.getElementById('vocab-create-font').value = 'default';
     openModal('vocab-create-modal');
 }
 
 function saveNewVocabBank() {
     const name = document.getElementById('vocab-create-name').value.trim();
-    const start = parseInt(document.getElementById('vocab-create-start').value, 10);
-    const count = parseInt(document.getElementById('vocab-create-count').value, 10);
     const font = document.getElementById('vocab-create-font').value || 'default';
 
     if (!name) return alert('請輸入單字庫名稱');
-    if (!Number.isInteger(start) || start < 1) return alert('起始單元請輸入 1 以上的整數');
-    if (!Number.isInteger(count) || count < 1) return alert('新增單元數請輸入 1 以上的整數');
-    if (count > 200) return alert('一次最多新增 200 個單元');
 
-    // 已有同名的單字庫就把單元加進去（方便之後續增單元），否則開一個新的
-    const existingGroup = vocabBanks.find(g => g.groupName === name);
-    const groupId = existingGroup ? existingGroup.groupId : 'G_' + Date.now().toString();
-
-    let added = 0;
-    let skipped = 0;
-    for (let u = start; u < start + count; u++) {
-        const unitName = `${name} ${u}`;   // 命名規則與「新增計畫」相同，之後建計畫時會自動對上
-        if (findUnitByName(unitName)) { skipped++; continue; }
-        doublePush(vocabBanks, {
-            groupId: groupId,
-            groupName: name,
-            id: crypto.randomUUID ? crypto.randomUUID() : (Date.now().toString() + Math.random().toString()),
-            name: unitName,
-            words: [],
-            vocabFont: font
-        });
-        added++;
+    const existingGroup = vocabBanks.find(g => g.groupName === name && !isBuiltinGroup(g));
+    if (existingGroup) {
+        closeModal('vocab-create-modal');
+        if (typeof enterCustomPath === 'function') enterCustomPath(existingGroup.groupId);
+        return;
     }
 
-    if (added === 0) return alert('這些單元都已經存在，沒有新增任何單元');
-
+    const groupId = 'G_' + Date.now().toString();
+    vocabBanks.push({
+        groupId: groupId,
+        groupName: name,
+        units: [],
+        vocabFont: font
+    });
     saveVocabBanks();
     closeModal('vocab-create-modal');
     renderVocabManager();
-    if (skipped > 0) alert(`已新增 ${added} 個單元，另有 ${skipped} 個同名單元已存在而略過。`);
+    if (typeof enterCustomPath === 'function') enterCustomPath(groupId);
+}
+
+// ------------------------------------------
+// 內建單字庫：英文詞彙 Level 1–12、日文詞彙 Level 1–6
+//   資料檔 data/builtin-vocab/en-level-N.json、ja-level-N.json（每筆：單字、詞義、讀音、搭配、辨析、語法、例句）
+//   日文詞彙與英文詞彙使用相同的物件陣列格式；保留由常用到不常用的順序，讀音中的片假名維持片假名
+//   每個單字庫每 40 個字切成一個單元；單字、意思、讀音放到原本的欄位，其餘放進「補充」
+//   各詞來源不放入「補充」，統一列於說明頁「詞庫來源」
+// ------------------------------------------
+const BUILTIN_VOCAB_UNIT_SIZE = 40;
+const BUILTIN_VOCAB_LEVELS = [
+    { level: 1, name: '英文詞彙 LV1', file: 'data/builtin-vocab/en-level-1.json', wordCount: 1000, unitCount: 25 },
+    { level: 2, name: '英文詞彙 LV2', file: 'data/builtin-vocab/en-level-2.json', wordCount: 1000, unitCount: 25 },
+    { level: 3, name: '英文詞彙 LV3', file: 'data/builtin-vocab/en-level-3.json', wordCount: 1000, unitCount: 25 },
+    { level: 4, name: '英文詞彙 LV4', file: 'data/builtin-vocab/en-level-4.json', wordCount: 1000, unitCount: 25 },
+    { level: 5, name: '英文詞彙 LV5', file: 'data/builtin-vocab/en-level-5.json', wordCount: 1000, unitCount: 25 },
+    { level: 6, name: '英文詞彙 LV6', file: 'data/builtin-vocab/en-level-6.json', wordCount: 1000, unitCount: 25 },
+    { level: 7, name: '英文詞彙 LV7', file: 'data/builtin-vocab/en-level-7.json', wordCount: 1000, unitCount: 25 },
+    { level: 8, name: '英文詞彙 LV8', file: 'data/builtin-vocab/en-level-8.json', wordCount: 1000, unitCount: 25 },
+    { level: 9, name: '英文詞彙 LV9', file: 'data/builtin-vocab/en-level-9.json', wordCount: 1000, unitCount: 25 },
+    { level: 10, name: '英文詞彙 LV10', file: 'data/builtin-vocab/en-level-10.json', wordCount: 1000, unitCount: 25 },
+    { level: 11, name: '英文詞彙 LV11', file: 'data/builtin-vocab/en-level-11.json', wordCount: 1000, unitCount: 25 },
+    { level: 12, name: '英文詞彙 LV12', file: 'data/builtin-vocab/en-level-12.json', wordCount: 1000, unitCount: 25 },
+    { level: 13, name: '日文詞彙 LV1', unitPrefix: '日文詞彙 LV1', pickLabel: '日文 LV1', lang: 'ja', font: 'jp', file: 'data/builtin-vocab/ja-level-1.json', wordCount: 1000, unitCount: 25 },
+    { level: 14, name: '日文詞彙 LV2', unitPrefix: '日文詞彙 LV2', pickLabel: '日文 LV2', lang: 'ja', font: 'jp', file: 'data/builtin-vocab/ja-level-2.json', wordCount: 1000, unitCount: 25 },
+    { level: 15, name: '日文詞彙 LV3', unitPrefix: '日文詞彙 LV3', pickLabel: '日文 LV3', lang: 'ja', font: 'jp', file: 'data/builtin-vocab/ja-level-3.json', wordCount: 1000, unitCount: 25 },
+    { level: 16, name: '日文詞彙 LV4', unitPrefix: '日文詞彙 LV4', pickLabel: '日文 LV4', lang: 'ja', font: 'jp', file: 'data/builtin-vocab/ja-level-4.json', wordCount: 1000, unitCount: 25 },
+    { level: 17, name: '日文詞彙 LV5', unitPrefix: '日文詞彙 LV5', pickLabel: '日文 LV5', lang: 'ja', font: 'jp', file: 'data/builtin-vocab/ja-level-5.json', wordCount: 1000, unitCount: 25 },
+    { level: 18, name: '日文詞彙 LV6', unitPrefix: '日文詞彙 LV6', pickLabel: '日文 LV6', lang: 'ja', font: 'jp', file: 'data/builtin-vocab/ja-level-6.json', wordCount: 1050, unitCount: 27 }
+];
+
+// ------------------------------------------
+// 英文片語：3000 筆分成 12 級（每級 250 筆），對應英文詞彙 LV1–12
+//   在英文詞彙的內建關卡路徑中，每 4 個字彙單元插入 1 個片語單元
+//   25 個字彙單元 → 6 個片語單元（每級 250 筆平均分配到這 6 個單元）
+//   片語資料沿用 data/english-phrases/*.tsv（由 index.json 依序合併）
+// ------------------------------------------
+const BUILTIN_PHRASE_LEVEL_SIZE = 250;
+const BUILTIN_PHRASE_INSERT_EVERY = 4;
+const BUILTIN_PHRASE_BASE = 'data/english-phrases/';
+
+function builtinPhraseInsertPoints(meta) {
+    if (!meta || meta.lang === 'ja') return [];
+    const total = meta.unitCount || Math.ceil((meta.wordCount || 0) / BUILTIN_VOCAB_UNIT_SIZE);
+    const points = [];
+    for (let n = BUILTIN_PHRASE_INSERT_EVERY; n < total; n += BUILTIN_PHRASE_INSERT_EVERY) points.push(n);
+    return points;
+}
+
+function builtinPhraseUnitCount(meta) {
+    return builtinPhraseInsertPoints(meta).length;
+}
+
+function builtinPhraseUnitSizes(meta) {
+    const count = builtinPhraseUnitCount(meta);
+    if (!count) return [];
+    const base = Math.floor(BUILTIN_PHRASE_LEVEL_SIZE / count);
+    const rem = BUILTIN_PHRASE_LEVEL_SIZE % count;
+    return Array.from({ length: count }, (_, i) => base + (i < rem ? 1 : 0));
+}
+
+function builtinPhraseUnitRange(meta, phraseNo) {
+    const sizes = builtinPhraseUnitSizes(meta);
+    let start = 0;
+    for (let i = 0; i < phraseNo - 1; i++) start += sizes[i] || 0;
+    return { start: start, count: sizes[phraseNo - 1] || 0 };
+}
+
+function builtinPhraseUnitInfo(unitId) {
+    const m = /^builtin_lv(\d+)_p(\d+)$/.exec(String(unitId || ''));
+    return m ? { level: parseInt(m[1], 10), phraseNo: parseInt(m[2], 10) } : null;
+}
+
+function ensureBuiltinPhraseUnits(group, meta) {
+    if (!group || !meta || meta.lang === 'ja') return false;
+    group.units = group.units || [];
+    const points = builtinPhraseInsertPoints(meta);
+    const sizes = builtinPhraseUnitSizes(meta);
+    let changed = false;
+    points.forEach((afterUnitNo, idx) => {
+        const phraseNo = idx + 1;
+        const unitId = 'builtin_lv' + meta.level + '_p' + phraseNo;
+        if (group.units.some(unit => unit.id === unitId)) return;
+        const unitPrefix = meta.unitPrefix || meta.name;
+        group.units.push({
+            groupId: group.groupId,
+            groupName: group.groupName || meta.name,
+            id: unitId,
+            name: unitPrefix + ' 片語 ' + phraseNo,
+            builtin: true,
+            phrase: true,
+            afterUnitNo: afterUnitNo,
+            wordCount: sizes[idx],
+            words: [],
+            vocabFont: meta.font || 'default'
+        });
+        changed = true;
+    });
+    return changed;
+}
+
+const builtinPhraseCache = { all: null, promise: null };
+
+function fetchAllBuiltinPhrases() {
+    if (builtinPhraseCache.all) return Promise.resolve(builtinPhraseCache.all);
+    if (!builtinPhraseCache.promise) {
+        builtinPhraseCache.promise = (async () => {
+            const indexRes = await fetch(BUILTIN_PHRASE_BASE + 'index.json');
+            if (!indexRes.ok) throw new Error('英文片語索引讀取失敗（HTTP ' + indexRes.status + '）');
+            const names = await indexRes.json();
+            const shardTexts = await Promise.all(names.map(async name => {
+                const res = await fetch(BUILTIN_PHRASE_BASE + encodeURIComponent(name));
+                if (!res.ok) throw new Error(name + ' 讀取失敗（HTTP ' + res.status + '）');
+                return res.text();
+            }));
+            const records = [];
+            shardTexts.forEach(text => {
+                const lines = text.replace(/\r/g, '').split('\n').filter(line => line.trim());
+                if (lines.length && lines[0].startsWith('片語\t')) lines.shift();
+                lines.forEach(line => {
+                    const cols = line.split('\t');
+                    records.push({
+                        '單字': (cols[0] || '').trim(),
+                        '詞義': (cols[1] || '').trim(),
+                        '讀音': '',
+                        '搭配': (cols[2] || '').trim(),
+                        '辨析': (cols[3] || '').trim(),
+                        '語法': (cols[4] || '').trim(),
+                        '例句': (cols[5] || '').trim()
+                    });
+                });
+            });
+            builtinPhraseCache.all = records;
+            return records;
+        })().finally(() => { builtinPhraseCache.promise = null; });
+    }
+    return builtinPhraseCache.promise;
+}
+
+function fillBuiltinPhraseUnit(group, meta, phraseNo, records) {
+    const unit = (group.units || []).find(item => item.id === 'builtin_lv' + meta.level + '_p' + phraseNo);
+    if (!unit) return 0;
+    const range = builtinPhraseUnitRange(meta, phraseNo);
+    const levelStart = (meta.level - 1) * BUILTIN_PHRASE_LEVEL_SIZE;
+    const chunk = records.slice(levelStart + range.start, levelStart + range.start + range.count);
+    unit.words = chunk.map((rec, i) => builtinVocabWord(rec, 'blp' + meta.level + '_' + (range.start + i)));
+    unit.builtin = true;
+    unit.wordCount = unit.words.length || range.count;
+    return unit.words.length;
+}
+
+function builtinVocabBatches(meta) {
+    return Array.isArray(meta.batches) && meta.batches.length
+        ? meta.batches
+        : [{ file: meta.file, unitOffset: 0, wordOffset: 0 }];
+}
+
+async function fetchBuiltinVocabBatch(meta, batch) {
+    const res = await fetch(batch.file);
+    if (!res.ok) throw new Error(`${meta.name} 讀取失敗（HTTP ${res.status}）`);
+    const records = await res.json();
+    if (!Array.isArray(records)) throw new Error(`${meta.name} 的資料格式不正確`);
+    if (meta.lang === 'ja' && records.length && Array.isArray(records[0])) {
+        return records.map(row => {
+            const [word, meaning, reading, collocation, distinction, grammar, example] = Array.isArray(row) ? row : [];
+            return {
+                '單字': String(word ?? '').trim(),
+                '詞義': String(meaning ?? '').trim(),
+                '讀音': String(reading ?? '').trim(),
+                '搭配': String(collocation ?? '').trim(),
+                '辨析': String(distinction ?? '').trim(),
+                '語法': String(grammar ?? '').trim(),
+                '例句': String(example ?? '').trim()
+            };
+        });
+    }
+    return records;
+}
+
+async function fetchBuiltinVocabRecords(meta) {
+    const recordsByBatch = await Promise.all(builtinVocabBatches(meta).map(batch => fetchBuiltinVocabBatch(meta, batch)));
+    const records = recordsByBatch.flat();
+    if (meta.lang === 'ja') return records;
+    const normalize = w => String(w ?? '').trim().toLowerCase();
+    const seen = new Set();
+    const unique = records.filter(rec => {
+        const key = normalize(rec['單字']);
+        if (!key || seen.has(key)) return false;
+        seen.add(key);
+        return true;
+    });
+    unique.sort((a, b) => String(a['單字'] ?? '').localeCompare(String(b['單字'] ?? ''), 'en', { sensitivity: 'base' }));
+    return unique;
+}
+
+// 內建單字庫是唯讀的：單字不存進裝置，只在要用到某一級時才從資料檔讀進來
+const builtinRecordsCache = new Map();
+const builtinRecordPromises = new Map();
+
+// 每一份內建單字庫另有一份只有「單字、詞義」的 brief JSON，搜尋與唯讀清單先用它，不讀原始大檔
+function builtinBriefFileOf(meta) {
+    return String((meta && meta.file) || '').replace(/\.json$/i, '') + '-brief.json';
+}
+
+function normalizeBuiltinBriefRecords(records) {
+    return (Array.isArray(records) ? records : []).map(rec => {
+        if (Array.isArray(rec)) {
+            return { word: String(rec[0] ?? '').trim(), meaning: String(rec[1] ?? '').trim() };
+        }
+        const obj = rec || {};
+        return {
+            word: String(obj['單字'] ?? obj.word ?? '').trim(),
+            meaning: String(obj['詞義'] ?? obj.meaning ?? '').trim()
+        };
+    });
+}
+
+const builtinBriefCache = new Map();
+const builtinBriefPromises = new Map();
+
+async function loadBuiltinBriefLevel(level) {
+    if (builtinBriefCache.has(level)) return builtinBriefCache.get(level);
+    const meta = BUILTIN_VOCAB_LEVELS.find(m => m.level === Number(level));
+    if (!meta) return [];
+    let promise = builtinBriefPromises.get(level);
+    if (!promise) {
+        promise = (async () => {
+            try {
+                const res = await fetch(builtinBriefFileOf(meta));
+                if (res.ok) {
+                    const data = await res.json();
+                    return normalizeBuiltinBriefRecords(data);
+                }
+            } catch (e) { /* 讀取失敗時退回原始資料檔 */ }
+            const records = await fetchBuiltinVocabRecords(meta);
+            return normalizeBuiltinBriefRecords(records);
+        })().then(brief => {
+            builtinBriefCache.set(Number(level), brief);
+            return brief;
+        }).finally(() => { builtinBriefPromises.delete(level); });
+        builtinBriefPromises.set(level, promise);
+    }
+    return promise;
+}
+
+async function loadAllBuiltinBriefLevels() {
+    await Promise.all(BUILTIN_VOCAB_LEVELS.map(meta => loadBuiltinBriefLevel(meta.level).catch(() => [])));
+}
+
+async function fetchBuiltinRecordsCached(level) {
+    if (builtinRecordsCache.has(level)) return builtinRecordsCache.get(level);
+    const meta = BUILTIN_VOCAB_LEVELS.find(m => m.level === Number(level));
+    if (!meta) return [];
+    if (!builtinRecordPromises.has(level)) {
+        const p = fetchBuiltinVocabRecords(meta).then(records => {
+            builtinRecordsCache.set(level, records);
+            return records;
+        }).finally(() => { builtinRecordPromises.delete(level); });
+        builtinRecordPromises.set(level, p);
+    }
+    return builtinRecordPromises.get(level);
+}
+
+function isBuiltinGroupId(groupId) {
+    return /^builtin_lv\d+$/.test(String(groupId || ''));
+}
+
+function isBuiltinUnitId(unitId) {
+    return /^builtin_lv\d+_(?:u|p)\d+$/.test(String(unitId || ''));
+}
+
+function isBuiltinGroup(group) {
+    return !!(group && (group.builtin || isBuiltinGroupId(group.groupId)));
+}
+
+function builtinLevelFromGroupId(groupId) {
+    const m = /^builtin_lv(\d+)$/.exec(String(groupId || ''));
+    return m ? parseInt(m[1], 10) : null;
+}
+
+function builtinLevelFromUnitId(unitId) {
+    const m = /^builtin_lv(\d+)_(?:u|p)\d+$/.exec(String(unitId || ''));
+    return m ? parseInt(m[1], 10) : null;
+}
+
+function fillBuiltinGroupWords(group, level, records) {
+    if (!group) return;
+    ((group.units) || []).forEach((unit, index) => {
+        if (/_p\d+$/.test(String(unit.id || ''))) return;   // 片語單元由片語資料另行載入
+        const m = /_u(\d+)$/.exec(String(unit.id || ''));
+        const unitNo = m ? parseInt(m[1], 10) : (index + 1);
+        const start = (unitNo - 1) * BUILTIN_VOCAB_UNIT_SIZE;
+        const chunk = records.slice(start, start + BUILTIN_VOCAB_UNIT_SIZE);
+        unit.words = chunk.map((rec, i) => builtinVocabWord(rec, 'blv' + level + '_' + (start + i)));
+        unit.builtin = true;
+        unit.wordCount = unit.words.length || BUILTIN_VOCAB_UNIT_SIZE;
+    });
+    group.builtin = true;
+}
+
+let builtinLoadingCount = 0;
+
+async function loadBuiltinLevel(level, options = {}) {
+    const group = (vocabBanks || []).find(g => g.groupId === 'builtin_lv' + level);
+    if (!group) return [];
+    if (builtinRecordsCache.has(level)) {
+        const records = builtinRecordsCache.get(level);
+        if ((group.units || []).some(unit => !(unit.words && unit.words.length))) fillBuiltinGroupWords(group, level, records);
+        return records;
+    }
+    const meta = BUILTIN_VOCAB_LEVELS.find(m => m.level === level);
+    if (!meta) return [];
+    const showLoader = !options.silent && typeof showHourglassLoading === 'function' && typeof hideHourglassLoading === 'function';
+    const startedAt = Date.now();
+    if (showLoader) {
+        builtinLoadingCount++;
+        showHourglassLoading('正在讀取內建單字庫...', `正在準備 ${meta.name} 的單字，請稍候`);
+    }
+    try {
+        const records = await fetchBuiltinRecordsCached(level);
+        fillBuiltinGroupWords(group, level, records);
+        return records;
+    } finally {
+        if (showLoader) {
+            const left = 350 - (Date.now() - startedAt);
+            if (left > 0) await new Promise(resolve => setTimeout(resolve, left));
+            builtinLoadingCount = Math.max(0, builtinLoadingCount - 1);
+            if (builtinLoadingCount === 0) hideHourglassLoading();
+        }
+    }
+}
+
+async function ensureBuiltinGroupLoaded(groupId) {
+    const level = builtinLevelFromGroupId(groupId);
+    if (level === null) return;
+    await loadBuiltinLevel(level).catch(() => []);
+}
+
+async function loadBuiltinPhraseUnit(level, phraseNo, options = {}) {
+    const meta = BUILTIN_VOCAB_LEVELS.find(m => m.level === level);
+    const group = (vocabBanks || []).find(g => g.groupId === 'builtin_lv' + level);
+    if (!meta || !group) return 0;
+    ensureBuiltinPhraseUnits(group, meta);
+    const unit = (group.units || []).find(u => u.id === 'builtin_lv' + level + '_p' + phraseNo);
+    if (unit && unit.words && unit.words.length) return unit.words.length;
+    const showLoader = !options.silent && typeof showHourglassLoading === 'function' && typeof hideHourglassLoading === 'function';
+    const startedAt = Date.now();
+    if (showLoader) {
+        builtinLoadingCount++;
+        showHourglassLoading('正在讀取內建片語...', `正在準備 ${meta.name} 的片語，請稍候`);
+    }
+    try {
+        const records = await fetchAllBuiltinPhrases();
+        return fillBuiltinPhraseUnit(group, meta, phraseNo, records);
+    } finally {
+        if (showLoader) {
+            const left = 350 - (Date.now() - startedAt);
+            if (left > 0) await new Promise(resolve => setTimeout(resolve, left));
+            builtinLoadingCount = Math.max(0, builtinLoadingCount - 1);
+            if (builtinLoadingCount === 0) hideHourglassLoading();
+        }
+    }
+}
+
+async function ensureBuiltinUnitLoaded(unitId) {
+    const group = findGroupByUnitId(unitId);
+    if (group && /^builtin_mixed_/.test(String(group.groupId || ''))) {
+        if (typeof hydrateMixedGroup === 'function') await hydrateMixedGroup(group).catch(() => {});
+        return;
+    }
+    const phrase = builtinPhraseUnitInfo(unitId);
+    if (phrase) {
+        await loadBuiltinPhraseUnit(phrase.level, phrase.phraseNo).catch(() => 0);
+        return;
+    }
+    const level = builtinLevelFromUnitId(unitId);
+    if (level === null) return;
+    await loadBuiltinLevel(level).catch(() => []);
+}
+
+function builtinFsrsLevels() {
+    const levels = new Set();
+    const cards = (typeof fsrsCards === 'object' && fsrsCards) ? fsrsCards : {};
+    Object.keys(cards).forEach(id => {
+        const m = /^(?:blv|blp)(\d+)_/.exec(id);
+        if (m) levels.add(parseInt(m[1], 10));
+    });
+    return [...levels];
+}
+
+async function ensureBuiltinFsrsLoaded(options = {}) {
+    const cards = (typeof fsrsCards === 'object' && fsrsCards) ? fsrsCards : {};
+    const levels = builtinFsrsLevels().filter(level => (vocabBanks || []).some(g => g.groupId === 'builtin_lv' + level));
+    await Promise.all(levels.map(level => loadBuiltinLevel(level, options).catch(() => [])));
+    const phraseJobs = [];
+    let changed = false;
+    (vocabBanks || []).forEach(group => {
+        if (!isBuiltinGroup(group)) return;
+        const level = builtinLevelFromGroupId(group.groupId);
+        if (level === null) return;
+        const meta = BUILTIN_VOCAB_LEVELS.find(m => m.level === level);
+        if (!meta || meta.lang === 'ja') return;
+        if (ensureBuiltinPhraseUnits(group, meta)) changed = true;
+        (group.units || []).filter(unit => unit && unit.phrase).forEach(unit => {
+            const info = builtinPhraseUnitInfo(unit.id);
+            if (!info) return;
+            const range = builtinPhraseUnitRange(meta, info.phraseNo);
+            let hasCard = false;
+            for (let i = 0; i < range.count; i++) {
+                if (cards['blp' + level + '_' + (range.start + i)]) { hasCard = true; break; }
+            }
+            if (hasCard) phraseJobs.push(loadBuiltinPhraseUnit(level, info.phraseNo, options).catch(() => 0));
+        });
+    });
+    if (changed) {
+        try { saveVocabBanks(); } catch (e) { /* 空間不足時仍可繼續使用 */ }
+    }
+    await Promise.all(phraseJobs);
+}
+
+async function ensureAllBuiltinLoaded() {
+    const levels = [...new Set((vocabBanks || []).filter(isBuiltinGroup)
+        .map(g => builtinLevelFromGroupId(g.groupId)).filter(v => v !== null))];
+    await Promise.all(levels.map(level => loadBuiltinLevel(level).catch(() => [])));
+}
+
+async function bootstrapBuiltinVocab() {
+    try { if (typeof hydrateAllMixedGroupsBrief === 'function') await hydrateAllMixedGroupsBrief(); } catch (e) { /* 讀取失敗時維持原狀 */ }
+    try { await ensureBuiltinFsrsLoaded({ silent: true }); } catch (e) { /* 讀取失敗時維持原狀 */ }
+    if (typeof refreshFsrsViews === 'function') { try { refreshFsrsViews(); } catch (e) {} }
+    if (typeof renderVocabManager === 'function' && typeof currentView !== 'undefined' && currentView === 'vocab') renderVocabManager();
+}
+
+if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', () => setTimeout(bootstrapBuiltinVocab, 0));
+else setTimeout(bootstrapBuiltinVocab, 0);
+
+function openBuiltinVocabModal() {
+    const list = document.getElementById('vocab-builtin-list');
+    if (!list) return;
+    list.innerHTML = BUILTIN_VOCAB_LEVELS.map(meta => {
+        const units = meta.unitCount || Math.ceil(meta.wordCount / BUILTIN_VOCAB_UNIT_SIZE);
+        return `
+        <label style="display:flex; gap:10px; align-items:flex-start; padding:9px 0; border-bottom:1px solid var(--border); cursor:pointer;">
+            <input type="checkbox" class="builtin-vocab-pick" value="${meta.level}" checked style="margin-top: 4px;">
+            <span>
+                <b>${escapeHtml(meta.name)}</b>
+                <span style="display:block; font-size:0.8rem; opacity:0.7;">${meta.wordCount} 個字，${units} 個單元（每單元 ${BUILTIN_VOCAB_UNIT_SIZE} 個字）</span>
+            </span>
+        </label>`;
+    }).join('');
+    openModal('vocab-builtin-modal');
+}
+
+function toggleAllBuiltinVocab(checked) {
+    document.querySelectorAll('#vocab-builtin-list .builtin-vocab-pick').forEach(el => { el.checked = checked; });
+}
+
+// 一筆內建資料 → 單字庫的單字格式：單字、意思、讀音之外的欄位全部放進補充
+function builtinVocabAutoFields(rec) {
+    const word = String(rec['單字'] ?? '').trim();
+    const lower = word.toLowerCase();
+    const def = String(rec['原文釋義'] ?? '').trim();
+    const meaning = String(rec['詞義'] ?? '').trim();
+    const tags = Array.isArray(rec['標籤']) ? rec['標籤'].join(' ') : '';
+    const firstGloss = meaning.split(/[；;。]/)[0].trim() || meaning;
+    let pos = null;
+    if (/動詞/.test(tags) || /^(?:\(?\s*)?v\./i.test(meaning)) pos = 'verb';
+    else if (/形容詞/.test(tags) || /^(?:\(?\s*)?adj\./i.test(meaning)) pos = 'adjective';
+    else if (/副詞/.test(tags) || /^(?:\(?\s*)?adv\./i.test(meaning)) pos = 'adverb';
+    else if (/名詞/.test(tags) || /^(?:\(?\s*)?n\./i.test(meaning)) pos = 'noun';
+    else if (/^to\s/i.test(def)) pos = 'verb';
+    else if (/^(?:a|an|the|any|someone|something|one who|a person|a place|a thing|plural of)\b/i.test(def)) pos = 'noun';
+    else if (/^(?:having|of|relating|pertaining|characterized|not |being |capable|full of|lacking|showing|serving|tending|very |more |most |involving|marked by|given to|fond of|covered|containing|made of|like |used to|able to)\b/i.test(def)) pos = 'adjective';
+    else if (/^(?:in|with|to a|at|by|often)\b/i.test(def) && /\b(?:manner|way|degree|extent)\b/i.test(def)) pos = 'adverb';
+    else if (lower.endsWith('ly')) pos = 'adverb';
+    else if (/(?:tion|sion|ment|ness|ity|ance|ence|ship|hood|ism|ist|age|ure|er|or)$/.test(lower)) pos = 'noun';
+    else if (/(?:ous|ful|less|able|ible|ive|ic|ical|ary|ory|ish|ant|ent|al)$/.test(lower)) pos = 'adjective';
+    else if (/(?:ize|ise|ify|ate|en)$/.test(lower)) pos = 'verb';
+
+    const article = /^[aeiou]/i.test(word) ? 'an' : 'a';
+    let collocation;
+    let distinction;
+    let grammar;
+    if (pos === 'verb') {
+        collocation = `${word} + 受詞；${word} + to V；${word} + 介系詞 + 名詞`;
+        distinction = firstGloss ? `詞義偏「${firstGloss}」；動詞用法注意及物／不及物、搭配介系詞與語氣強弱，避免與近義動詞混用。` : '注意及物／不及物用法、搭配介系詞與語氣強弱，避免與近義動詞混用。';
+        grammar = '動詞用法：注意主詞與時態一致；及物時後接受詞，不及物時常接介系詞。';
+    } else if (pos === 'adjective') {
+        collocation = `${article} ${word} + 名詞；be ${word}；very ${word}`;
+        distinction = firstGloss ? `詞義偏「${firstGloss}」；形容詞用法注意修飾對象、程度強弱與褒貶語氣，勿與近義形容詞混用。` : '注意修飾對象、程度強弱與褒貶語氣，勿與近義形容詞混用。';
+        grammar = '形容詞用法：可置於名詞前或 be／系動詞後；程度可用 very、quite 等修飾。';
+    } else if (pos === 'adverb') {
+        collocation = `${word} + 動詞／形容詞；${word} + 句子`;
+        distinction = firstGloss ? `詞義偏「${firstGloss}」；副詞用法注意修飾對象與正式程度，區分近義副詞的語氣。` : '注意修飾對象與正式程度，區分近義副詞的語氣。';
+        grammar = '副詞用法：可修飾動詞、形容詞或整句，位置與語氣依句意調整。';
+    } else if (pos === 'noun') {
+        collocation = `${article} ${word}；the ${word}；${word} of + 名詞`;
+        distinction = firstGloss ? `詞義偏「${firstGloss}」；名詞用法注意可數／不可數、單複數與常見搭配，並區分近義名詞的範圍。` : '注意可數／不可數、單複數與常見搭配，並區分近義名詞的範圍。';
+        grammar = '名詞用法：注意可數／不可數、單複數與冠詞；也可作修飾語修飾名詞。';
+    } else {
+        collocation = `${article} ${word}；${word} + 名詞／動詞`;
+        distinction = firstGloss ? `詞義偏「${firstGloss}」；使用時注意詞性、搭配限制與語氣，避免與近義詞混用。` : '使用時注意詞性、搭配限制與語氣，避免與近義詞混用。';
+        grammar = '依詞義判斷詞性與句型；使用時注意詞形變化、搭配介系詞與上下文語氣。';
+    }
+    return {
+        '搭配': collocation,
+        '辨析': distinction,
+        '語法': grammar
+    };
+}
+
+function builtinVocabWord(rec, id) {
+    const auto = builtinVocabAutoFields(rec);
+    const noteLines = [
+        ['原文釋義', rec['原文釋義']],
+        ['搭配', rec['搭配'] || auto['搭配']],
+        ['辨析', rec['辨析'] || auto['辨析']],
+        ['語法', rec['語法'] || auto['語法']],
+        ['例句', rec['例句']]
+    ].filter(([, v]) => v).map(([label, v]) => `${label}：${v}`);
+    if (Array.isArray(rec['標籤']) && rec['標籤'].length) noteLines.push(`標籤：${rec['標籤'].join('、')}`);
+    const meaning = String(rec['詞義'] ?? '').trim();
+    return {
+        id: id,
+        word: String(rec['單字'] ?? '').trim(),
+        meanings: meaning ? meaning.split(/\r?\n/).map(line => line.trim()).filter(Boolean) : [],
+        reading: String(rec['讀音'] ?? '').trim(),
+        note: noteLines.join('\n')
+    };
+}
+
+async function loadBuiltinVocab() {
+    const picks = [...document.querySelectorAll('#vocab-builtin-list .builtin-vocab-pick:checked')].map(el => parseInt(el.value, 10));
+    if (picks.length === 0) return alert('請先勾選要讀取的單字庫。');
+
+    const btn = document.getElementById('vocab-builtin-load-btn');
+    const modal = document.getElementById('vocab-builtin-modal');
+    const btnText = btn ? btn.textContent : '';
+    const startedAt = Date.now();
+    if (btn) { btn.disabled = true; btn.textContent = '讀取中…'; }
+    if (modal) modal.classList.remove('active', 'closing');   // 讀取時只留沙漏遮罩，避免兩層視窗疊在一起
+    showHourglassLoading('正在讀取內建單字庫...', '正在準備單字、詞義與讀音，請稍候');
+
+    const snapshot = JSON.stringify(vocabBanks);   // 讀取失敗或儲存空間不足時可以還原
+    let addedUnits = 0, addedWords = 0, skippedUnits = 0;
+    let failure = null;
+
+    try {
+        for (const level of picks) {
+            const meta = BUILTIN_VOCAB_LEVELS.find(m => m.level === level);
+            if (!meta) continue;
+
+            const groupName = meta.groupName || meta.name;
+            let group = vocabBanks.find(g => g.groupId === 'builtin_lv' + level || g.groupName === groupName);
+            if (!group) {
+                group = { groupId: 'builtin_lv' + level, groupName: groupName, builtin: true, units: [] };
+                vocabBanks.push(group);
+            }
+            group.builtin = true;
+            group.units = group.units || [];
+
+            const unitPrefix = meta.unitPrefix || meta.name;
+            const unitTotal = meta.unitCount || Math.ceil((meta.wordCount || 0) / BUILTIN_VOCAB_UNIT_SIZE);
+            for (let unitNo = 1; unitNo <= unitTotal; unitNo++) {
+                const unitName = `${unitPrefix} ${unitNo}`;
+                if (findUnitByName(unitName)) { skippedUnits++; continue; }
+                const start = (unitNo - 1) * BUILTIN_VOCAB_UNIT_SIZE;
+                const wordCount = Math.max(0, Math.min(BUILTIN_VOCAB_UNIT_SIZE, (meta.wordCount || 0) - start));
+                // 只建立單元骨架；單字在開始使用這一級時才從資料檔讀進來
+                const unit = {
+                    groupId: group.groupId,
+                    groupName: groupName,
+                    id: 'builtin_lv' + level + '_u' + unitNo,
+                    name: unitName,
+                    builtin: true,
+                    wordCount: wordCount || BUILTIN_VOCAB_UNIT_SIZE,
+                    words: [],
+                    vocabFont: meta.font || 'default'
+                };
+                group.units.push(unit);
+                addedUnits++;
+                addedWords += wordCount;
+            }
+            if (builtinRecordsCache.has(level)) fillBuiltinGroupWords(group, level, builtinRecordsCache.get(level));
+        }
+        saveVocabBanks();
+    } catch (e) {
+        vocabBanks = JSON.parse(snapshot);   // 還原到讀取前的狀態
+        failure = e;
+    }
+
+    // 沙漏至少顯示一下，避免快取命中時一閃而過看不到動畫
+    const left = 500 - (Date.now() - startedAt);
+    if (left > 0) await new Promise(resolve => setTimeout(resolve, left));
+    hideHourglassLoading();
+    if (btn) { btn.disabled = false; btn.textContent = btnText; }
+
+    if (failure) {
+        if (modal) openModal('vocab-builtin-modal');
+        return alert('讀取內建單字庫失敗：' + (failure && failure.message ? failure.message : failure));
+    }
+
+    closeModal('vocab-builtin-modal');
+    renderVocabManager();
+    alert(`已新增 ${addedUnits} 個單元、${addedWords} 個單字（唯讀，使用時才讀取）。` + (skippedUnits ? `另有 ${skippedUnits} 個同名單元已存在而略過。` : ''));
 }
 
 // 在目前的主題底下自由新增一個單元（名稱可自訂，不用照編號規則）
 function addVocabUnitToGroup() {
     const group = vocabBanks.find(g => g.groupId === currentSelectedGroupId);
     if (!group) return alert('找不到這個單字庫，請重新開啟。');
+    if (isBuiltinGroup(group)) return alert('內建單字庫是唯讀的，不能新增單元。');
     const units = group.units || [];
     const groupName = group.groupName || '單字庫';
 
@@ -1105,6 +1818,7 @@ function addVocabUnitToGroup() {
 function renameVocabUnit(unitId) {
     const unit = doubleFind(unitId);
     if (!unit) return;
+    if (isBuiltinUnitId(unitId)) return alert('內建單字庫是唯讀的，不能重新命名。');
     const oldName = unit.name || unit.title || '';
     const input = prompt('新的單元名稱：', oldName);
     if (input === null) return;
@@ -1121,6 +1835,7 @@ function renameVocabUnit(unitId) {
 function openBatchAddVocabUnitsModal() {
     const group = vocabBanks.find(g => g.groupId === currentSelectedGroupId);
     if (!group) return alert('找不到這個單字庫，請重新開啟。');
+    if (isBuiltinGroup(group)) return alert('內建單字庫是唯讀的，不能新增單元。');
     const setVal = (id, v) => { const el = document.getElementById(id); if (el) el.value = v; };
     setVal('vocab-batch-add-names', '');
     setVal('vocab-batch-prefix', group.groupName || '');
@@ -1132,6 +1847,7 @@ function openBatchAddVocabUnitsModal() {
 function saveBatchVocabUnits() {
     const group = vocabBanks.find(g => g.groupId === currentSelectedGroupId);
     if (!group) return alert('找不到這個單字庫，請重新開啟。');
+    if (isBuiltinGroup(group)) return alert('內建單字庫是唯讀的，不能新增單元。');
     const val = id => ((document.getElementById(id) || {}).value || '').trim();
 
     // 1. 名稱清單
@@ -1186,13 +1902,16 @@ function saveBatchVocabUnits() {
 }
 
 // 第二層：某主題底下的單元列表
-function openVocabUnitsModal(groupId) {
+async function openVocabUnitsModal(groupId) {
     currentSelectedGroupId = groupId;
 
+    await ensureBuiltinGroupLoaded(groupId);
+
     const group = vocabBanks.find(g => g.groupId === groupId);
+    const readonly = isBuiltinGroup(group);
 
     const titleEl = document.getElementById('vocab-units-title');
-    if (titleEl) titleEl.innerText = group ? group.groupName : '單元列表';
+    if (titleEl) titleEl.innerText = group ? (group.groupName + (readonly ? '（唯讀）' : '')) : '單元列表';
 
     syncVocabModeControls(group);
 
@@ -1206,7 +1925,7 @@ function openVocabUnitsModal(groupId) {
         listContainer.innerHTML = '<p style="text-align:center; opacity:0.5; padding: 20px 0;">此主題下無單元</p>';
     } else {
         units.forEach((unit, ui) => {
-            const wordCount = (unit.words || []).length;
+            const wordCount = (unit.words || []).length || unit.wordCount || 0;
             const displayName = unit.name || unit.title || '未命名單元';
 
             // 標題自成一行（太長會換成多行），按鈕獨立排在下一行
@@ -1219,20 +1938,23 @@ function openVocabUnitsModal(groupId) {
                 <div style="min-width: 0; word-break: normal; overflow-wrap: anywhere; display: flex; align-items: center; flex-wrap: wrap; gap: 6px;">
                     <strong>${escapeHtml(displayName)}</strong>
                     <span style="font-size: 0.85rem; opacity: 0.7; white-space: nowrap;">(${wordCount} 個單字)</span>
-                    ${iconBtn('squarePen', '重新命名', `renameVocabUnit('${unit.id}')`, { style: 'flex: none;' })}
+                    ${readonly ? '' : iconBtn('squarePen', '重新命名', `renameVocabUnit('${unit.id}')`, { style: 'flex: none;' })}
                 </div>
                 <div style="display: flex; gap: 8px; align-items: center;">
-                    ${movePairHtml(`moveVocabUnit('${unit.id}', -1)`, `moveVocabUnit('${unit.id}', 1)`, ui === 0, ui === units.length - 1)}
-                    ${iconBtn('pencil', '檢視/編輯單字', `openVocabBankDetail('${unit.id}')`, { style: 'flex: 1;' })}
+                    ${readonly ? '' : movePairHtml(`moveVocabUnit('${unit.id}', -1)`, `moveVocabUnit('${unit.id}', 1)`, ui === 0, ui === units.length - 1)}
+                    ${iconBtn('pencil', readonly ? '檢視單字' : '檢視/編輯單字', `openVocabBankDetail('${unit.id}')`, { style: 'flex: 1;' })}
                     ${iconBtn('play', '開始', `startVocabUnitSession('${unit.id}')`, { style: 'flex: 1;' })}
                     ${iconBtn('calendarPlus', '建立計畫', `openUnitPlanModal('${unit.id}')`, { style: 'flex: 1;' })}
                     ${iconBtn('checkCircle', '標記熟練（批次）', `openMasteryModal('${currentSelectedGroupId}', '${unit.id}')`, { style: 'flex: 1;' })}
-                    ${iconBtn('trash', '刪除', `deleteVocabUnit('${unit.id}')`, { cls: 'delete-btn', style: 'flex: 1;' })}
+                    ${readonly ? '' : iconBtn('trash', '刪除', `deleteVocabUnit('${unit.id}')`, { cls: 'delete-btn', style: 'flex: 1;' })}
                 </div>
             `;
             listContainer.appendChild(row);
         });
     }
+
+    document.querySelectorAll('#vocab-units-modal [onclick="addVocabUnitToGroup()"], #vocab-units-modal [onclick="openBatchAddVocabUnitsModal()"]')
+        .forEach(el => { el.style.display = readonly ? 'none' : ''; });
 
     openModal('vocab-units-modal');
 }
@@ -1262,13 +1984,14 @@ function boundTasksNote(count) {
 }
 
 // 刪除單一單元
-function deleteVocabUnit(unitId) {
+async function deleteVocabUnit(unitId) {
     const unit = doubleFind(unitId);
     if (!unit) return;
+    if (isBuiltinUnitId(unitId)) return alert('內建單字庫是唯讀的，不能刪除單元。');
 
-    const msg = `確定要刪除單元「${unit.name}」嗎？\n共 ${(unit.words || []).length} 個單字，刪除後無法復原。`
+    const msg = `要刪除單元「${unit.name}」嗎？\n共 ${(unit.words || []).length} 個單字，刪除後無法復原。`
         + boundTasksNote(countTasksBoundToUnits([unitId]));
-    if (!confirm(msg)) return;
+    if (!(await swipeConfirm(msg, { title: '刪除單元', label: '往右滑動刪除', danger: true }))) return;
 
     // 從所屬群組移除；群組空了就整組移除
     vocabBanks.forEach(g => { g.units = (g.units || []).filter(u => u.id !== unitId); });
@@ -1288,17 +2011,17 @@ function deleteVocabUnit(unitId) {
 }
 
 // 刪除整個單字庫（主題，連同底下所有單元）
-function deleteVocabGroup(groupId) {
+async function deleteVocabGroup(groupId) {
     const group = vocabBanks.find(g => g.groupId === groupId);
     if (!group) return;
 
     const units = group.units || [];
     const unitIds = units.map(u => u.id);
-    const wordCount = units.reduce((sum, u) => sum + (u.words || []).length, 0);
+    const wordCount = units.reduce((sum, u) => sum + ((u.words && u.words.length) || u.wordCount || 0), 0);
 
-    const msg = `確定要刪除整個單字庫「${group.groupName || '未命名群組'}」嗎？\n包含 ${units.length} 個單元、共 ${wordCount} 個單字，刪除後無法復原。`
+    const msg = `要刪除整個單字庫「${group.groupName || '未命名群組'}」嗎？\n包含 ${units.length} 個單元、共 ${wordCount} 個單字，刪除後無法復原。`
         + boundTasksNote(countTasksBoundToUnits(unitIds));
-    if (!confirm(msg)) return;
+    if (!(await swipeConfirm(msg, { title: '刪除單字庫', label: '往右滑動刪除', danger: true }))) return;
 
     vocabBanks = vocabBanks.filter(g => g.groupId !== groupId);
     saveVocabBanks();
@@ -1310,33 +2033,214 @@ function deleteVocabGroup(groupId) {
     renderVocabManager(); // 重新整理主題列表
 }
 
-// 第三層：從單元列表進入，檢視 / 編輯單字
-function openVocabBankDetail(unitId) {
+// 第三層：從單元列表進入，檢視 / 編輯單字（內建單字庫只讀）
+async function openVocabBankDetail(unitId) {
     reviewTask = null;
 
-    const bank = doubleFind(unitId);
+    let bank = doubleFind(unitId);
+    if (!bank) {
+        await ensureBuiltinUnitLoaded(unitId);
+        bank = doubleFind(unitId);
+    }
     if (!bank) {
         alert('找不到該單字庫！');
         return;
     }
 
     currentWorkingBankId = bank.id;
+    const readonly = isReadonlyVocabBank(bank);
+    let words = bank.words || [];
+    if (readonly) {
+        const briefWords = await readonlyBriefWordsForBank(bank);
+        if (briefWords) words = briefWords;
+        else {
+            await ensureBuiltinUnitLoaded(unitId);
+            const loaded = doubleFind(unitId);
+            if (loaded) words = loaded.words || [];
+        }
+    } else {
+        await ensureBuiltinUnitLoaded(unitId);
+        const loaded = doubleFind(unitId);
+        if (loaded) words = loaded.words || [];
+    }
 
     const titleEl = document.getElementById('vocab-detail-title');
-    if (titleEl) titleEl.innerText = `編輯單字庫：${bank.name}`;
+    if (titleEl) titleEl.innerText = readonly ? `檢視單字庫（唯讀）：${bank.name}` : `編輯單字庫：${bank.name}`;
 
     const fontSelect = document.getElementById('vocab-font-select');
     if (fontSelect) fontSelect.value = bank.vocabFont || 'default';
 
     setRowsWordFont('vocab-rows-container', bank.vocabFont);
-    fillVocabRows('vocab-rows-container', bank.words);
+    if (readonly) renderReadonlyVocabGrid(words, bank.vocabFont);
+    else fillVocabRows('vocab-rows-container', words);
+    setVocabDetailReadonly(readonly);
     openModal('vocab-detail-modal');
     applyVocabLayout();
+}
+
+function isReadonlyVocabBank(bank) {
+    if (!bank) return false;
+    if (bank.readonly || bank.builtin) return true;
+    if (isBuiltinUnitId(bank.id)) return true;
+    const group = findGroupByUnitId(bank.id);
+    return !!(group && /^builtin_mixed_/.test(String(group.groupId || '')));
+}
+
+function builtinWordRefFromId(id) {
+    const m = /^blv(\d+)_(\d+)$/.exec(String(id || ''));
+    return m ? { level: parseInt(m[1], 10), index: parseInt(m[2], 10) } : null;
+}
+
+// 唯讀清單只需要 brief JSON（單字＋詞義），原始單字庫 JSON 等點開單字細節才讀
+async function readonlyBriefWordsForBank(bank) {
+    if (!bank) return null;
+    const id = String(bank.id || '');
+    const builtinUnit = /^builtin_lv(\d+)_u(\d+)$/.exec(id);
+    if (builtinUnit) {
+        const level = parseInt(builtinUnit[1], 10);
+        const unitNo = parseInt(builtinUnit[2], 10);
+        const brief = await loadBuiltinBriefLevel(level);
+        const start = (unitNo - 1) * BUILTIN_VOCAB_UNIT_SIZE;
+        const count = Math.min(bank.wordCount || BUILTIN_VOCAB_UNIT_SIZE, Math.max(0, brief.length - start));
+        return brief.slice(start, start + count).map((rec, i) => ({
+            id: 'blv' + level + '_' + (start + i),
+            word: rec.word,
+            meanings: rec.meaning ? rec.meaning.split(/\r?\n/).map(line => line.trim()).filter(Boolean) : [],
+            reading: '',
+            note: '',
+            __builtinRef: { level: level, index: start + i }
+        }));
+    }
+    if (/^builtin_lv\d+_p\d+$/.test(id)) return null;   // 片語單元走原本的片語資料
+
+    const group = findGroupByUnitId(id);
+    if (group && /^builtin_mixed_/.test(String(group.groupId || ''))) {
+        const source = Array.isArray(bank.words) ? bank.words : [];
+        const results = new Array(source.length).fill(null);
+        const refs = [];
+        source.forEach((raw, pos) => {
+            const ref = raw && builtinWordRefFromId(raw.id);
+            if (ref) refs.push({ ref: ref, pos: pos, id: raw.id });
+            else results[pos] = normalizeWordEntry(raw);
+        });
+        const levels = [...new Set(refs.map(item => item.ref.level))];
+        await Promise.all(levels.map(async level => {
+            let brief = [];
+            try { brief = await loadBuiltinBriefLevel(level); } catch (e) { brief = []; }
+            refs.filter(item => item.ref.level === level).forEach(item => {
+                const rec = brief[item.ref.index] || { word: '', meaning: '' };
+                results[item.pos] = {
+                    id: item.id,
+                    word: rec.word,
+                    meanings: rec.meaning ? rec.meaning.split(/\r?\n/).map(line => line.trim()).filter(Boolean) : [],
+                    reading: '',
+                    note: '',
+                    __builtinRef: { level: item.ref.level, index: item.ref.index }
+                };
+            });
+        }));
+        return results.map((word, i) => word || normalizeWordEntry(source[i]));
+    }
+    return null;
+}
+
+async function ensureReadonlyWordFull(word) {
+    if (!word || !word.__builtinRef || word.__fullLoaded) return word;
+    const ref = word.__builtinRef;
+    const records = await fetchBuiltinRecordsCached(ref.level);
+    const record = records[ref.index];
+    if (record) {
+        const full = builtinVocabWord(record, word.id || ('blv' + ref.level + '_' + ref.index));
+        word.word = full.word;
+        word.meanings = full.meanings;
+        word.reading = full.reading;
+        word.note = full.note;
+    }
+    word.__fullLoaded = true;
+    return word;
+}
+
+// 唯讀單字檢視：很多扁平單字卡，點一下看細節
+let readonlyVocabWords = [];
+
+function renderReadonlyVocabGrid(words, vocabFont) {
+    const grid = document.getElementById('vocab-readonly-grid');
+    if (!grid) return;
+    readonlyVocabWords = Array.isArray(words) ? words : [];
+    const fontClass = getCustomFontClass(vocabFont);
+    grid.innerHTML = readonlyVocabWords.length
+        ? readonlyVocabWords.map((word, index) => `<button type="button" class="vocab-readonly-card ${fontClass}" onclick="openReadonlyVocabWord(${index})">${escapeHtml(word.word || '（未填單字）')}</button>`).join('')
+        : '<div class="vocab-readonly-empty">這個單元沒有單字。</div>';
+}
+
+function showVocabWordDetail(word) {
+    const body = document.getElementById('vocab-word-detail-body');
+    if (!body || !word) return;
+    const meanings = Array.isArray(word.meanings) ? word.meanings.filter(m => String(m || '').trim()) : [];
+    const meaningHtml = meanings.length
+        ? meanings.map(m => `<div class="vocab-word-detail-meaning">${escapeHtml(m)}</div>`).join('')
+        : '<div class="vocab-word-detail-muted">（沒有提供詞義）</div>';
+    const note = String(word.note || '').trim();
+    body.innerHTML = `
+        <div class="vocab-word-detail-head">
+            <div class="vocab-word-detail-word">${escapeHtml(word.word || '')}</div>
+            ${word.reading ? `<div class="vocab-word-detail-reading">${escapeHtml(word.reading)}</div>` : ''}
+        </div>
+        <section class="vocab-word-detail-section">
+            <div class="vocab-word-detail-label">詞義</div>
+            ${meaningHtml}
+        </section>
+        ${note ? `<section class="vocab-word-detail-section">
+            <div class="vocab-word-detail-label">補充</div>
+            <div class="vocab-word-detail-note">${escapeHtml(note)}</div>
+        </section>` : ''}
+    `;
+    openModal('vocab-word-detail-modal');
+}
+
+async function openReadonlyVocabWord(index) {
+    const word = readonlyVocabWords[index];
+    if (!word) return;
+    if (word.__builtinRef && !word.__fullLoaded) {
+        const showLoader = typeof showHourglassLoading === 'function' && typeof hideHourglassLoading === 'function';
+        if (showLoader) showHourglassLoading('正在讀取單字詳細...', '正在讀取原本的單字庫資料，請稍候');
+        try { await ensureReadonlyWordFull(word); }
+        catch (e) {
+            if (showLoader) hideHourglassLoading();
+            alert('讀取單字詳細失敗：' + (e && e.message ? e.message : e));
+            return;
+        }
+        if (showLoader) hideHourglassLoading();
+    }
+    showVocabWordDetail(word);
+}
+
+function setVocabDetailReadonly(readonly) {
+    const modal = document.getElementById('vocab-detail-modal');
+    if (!modal) return;
+    modal.classList.toggle('vocab-readonly', !!readonly);
+    modal.querySelectorAll('#vocab-rows-container input, #vocab-rows-container textarea, #vocab-rows-container .vocab-act')
+        .forEach(el => { el.disabled = !!readonly; });
+    modal.querySelectorAll('.vocab-row-edit-only').forEach(el => { el.style.display = readonly ? 'none' : ''; });
+    const grid = document.getElementById('vocab-readonly-grid');
+    const rows = document.getElementById('vocab-rows-container');
+    const header = document.getElementById('vocab-detail-header');
+    const layoutBtn = document.getElementById('vocab-detail-layout-btn');
+    if (grid) grid.classList.toggle('hidden', !readonly);
+    if (rows) rows.classList.toggle('hidden', !!readonly);
+    if (layoutBtn) layoutBtn.classList.toggle('hidden', !!readonly);
+    if (readonly && header) header.classList.add('hidden');
 }
 
 function saveVocabDetailModal() {
     if (!currentWorkingBankId) {
         alert('找不到當前編輯的單字庫，請重新點擊編輯。');
+        return;
+    }
+
+    // 內建／混成單字庫唯讀：只關閉視窗，不改動單字內容
+    if (!reviewTask && isReadonlyVocabBank(doubleFind(currentWorkingBankId))) {
+        closeModal('vocab-detail-modal');
         return;
     }
 
@@ -1354,16 +2258,20 @@ function saveVocabDetailModal() {
         const prevWords = bank.words || [];
         bank.words = newWords;
         saveVocabBanks();
-        syncReviewTasksWithBank(bank.id, prevWords, newWords); // 待複習單字跟著更新
+        syncReviewTasksWithBank(bank.id, prevWords, newWords); // 單字異動時同步舊的待複習任務
     }
 
     saveAndRefresh();
     closeModal('vocab-detail-modal');
 
-    // 若底下的單元列表還開著，刷新單字數量
-    const unitsModal = document.getElementById('vocab-units-modal');
-    if (unitsModal && unitsModal.classList.contains('active') && currentSelectedGroupId) {
-        openVocabUnitsModal(currentSelectedGroupId);
+    // 若底下的單元列表或自訂路徑還開著，刷新畫面
+    if (typeof builtinBrowserState !== 'undefined' && builtinBrowserState && builtinBrowserState.customGroupId) {
+        if (typeof refreshBuiltinPathView === 'function') refreshBuiltinPathView();
+    } else {
+        const unitsModal = document.getElementById('vocab-units-modal');
+        if (unitsModal && unitsModal.classList.contains('active') && currentSelectedGroupId) {
+            openVocabUnitsModal(currentSelectedGroupId);
+        }
     }
 }
 
@@ -1447,7 +2355,7 @@ const WRONGBOOK_CLEAR_STREAK = 3;
 
 function getWrongBook() {
     try {
-        const o = JSON.parse(localStorage.getItem(DB_WRONGBOOK) || '{}');
+        const o = JSON.parse(storeGetItem(DB_WRONGBOOK) || '{}');
         return (o && typeof o === 'object' && !Array.isArray(o)) ? o : {};
     } catch (e) {
         return {};
@@ -1455,7 +2363,7 @@ function getWrongBook() {
 }
 
 function saveWrongBook(book) {
-    localStorage.setItem(DB_WRONGBOOK, JSON.stringify(book));
+    storeSetItem(DB_WRONGBOOK, JSON.stringify(book));
 }
 
 function recordWordResult(entry, isCorrect, grade, skipFsrs) {
@@ -1555,14 +2463,14 @@ function removeFromWrongBook(wordId) {
     renderWrongBookList();
 }
 
-function clearWrongBook() {
-    if (!confirm('確定要清空整個錯題本嗎？（單字庫裡的單字不會被刪除）')) return;
+async function clearWrongBook() {
+    if (!(await swipeConfirm('要清空整個錯題本嗎？（單字庫裡的單字不會被刪除）', { title: '清空錯題本', label: '往右滑動清空', danger: true }))) return;
     saveWrongBook({});
     renderWrongBookList();
 }
 
 // 用錯題本的單字開始測驗：依「錯題最多的主題」的學習模式出題，選擇題的干擾選項取自這些單字所屬的主題
-function startWrongBookReview() {
+async function startWrongBookReview() {
     const items = getWrongBookItems();
     if (items.length === 0) return alert('錯題本是空的');
 
@@ -1575,6 +2483,8 @@ function startWrongBookReview() {
     });
     const topGroup = [...groupCount.entries()].sort((a, b) => b[1] - a[1])[0][0];
     const topFont = [...fontCount.entries()].sort((a, b) => b[1] - a[1])[0][0];
+
+    await Promise.all([...groupCount.keys()].filter(isBuiltinGroup).map(g => ensureBuiltinGroupLoaded(g.groupId)));
 
     const pool = [];
     const seen = new Set();
@@ -1605,13 +2515,13 @@ function startWrongBookReview() {
 }
 
 // ==========================================
-// 單字搜尋（單字、意思、讀音、補充）
+// 單字搜尋（只搜單字與意思，並自動包含內建單字；內建只讀 brief JSON）
 // ==========================================
 function searchNorm(s) {
     return String(s ?? '').normalize('NFKC').toLowerCase();
 }
 
-function onVocabSearch() {
+async function onVocabSearch() {
     const input = document.getElementById('vocab-search-input');
     const listEl = document.getElementById('vocab-group-list');
     const resEl = document.getElementById('vocab-search-results');
@@ -1626,19 +2536,45 @@ function onVocabSearch() {
     }
     listEl.classList.add('hidden');
     resEl.classList.remove('hidden');
+    resEl.innerHTML = '<p style="text-align:center; opacity:0.5; padding: 20px 0;">搜尋中…</p>';
+
+    await loadAllBuiltinBriefLevels();
+    if (searchNorm(input.value).trim() !== q) return;   // 等待期間使用者又改了關鍵字
 
     const LIMIT = 60;
     const hits = [];
     let total = 0;
+
+    // 自訂單字庫（不重複掃內建與混成，內建由 brief JSON 提供）
     vocabBanks.forEach(group => {
+        const gid = String(group.groupId || '');
+        if (isBuiltinGroup(group) || /^builtin_lv\d+$/.test(gid) || /^builtin_mixed_/.test(gid)) return;
         (group.units || []).forEach(unit => {
             (unit.words || []).forEach(raw => {
                 const w = normalizeWordEntry(raw);
-                const hay = searchNorm([w.word, ...w.meanings, w.reading, w.note].join('\n'));
+                const hay = searchNorm([w.word, ...w.meanings].join('\n'));
                 if (!hay.includes(q)) return;
                 total++;
-                if (hits.length < LIMIT) hits.push({ w, unit, group });
+                if (hits.length < LIMIT) hits.push({ kind: 'vocab', w: w, unit: unit, group: group });
             });
+        });
+    });
+
+    // 內建單字庫：使用只有單字與意思的 brief JSON
+    BUILTIN_VOCAB_LEVELS.forEach(meta => {
+        const brief = builtinBriefCache.get(meta.level) || [];
+        brief.forEach((rec, index) => {
+            if (!rec) return;
+            const hay = searchNorm(rec.word + '\n' + rec.meaning);
+            if (!hay.includes(q)) return;
+            total++;
+            if (hits.length < LIMIT) {
+                hits.push({
+                    kind: 'builtin', meta: meta, level: meta.level, index: index,
+                    word: rec.word, meaning: rec.meaning,
+                    unitNo: Math.floor(index / BUILTIN_VOCAB_UNIT_SIZE) + 1
+                });
+            }
         });
     });
 
@@ -1647,24 +2583,54 @@ function onVocabSearch() {
         return;
     }
 
-    resEl.innerHTML = hits.map(h => `
+    resEl.innerHTML = hits.map(h => {
+        if (h.kind === 'builtin') {
+            return `
         <div class="vocab-item-row vocab-hit" style="flex-direction: column; align-items: stretch; gap: 4px; cursor: pointer;"
-             data-unit-id="${escapeHtml(h.unit.id)}" data-word-id="${escapeHtml(h.w.id)}" onclick="openVocabSearchHit(this)">
+             data-kind="builtin" data-level="${h.level}" data-index="${h.index}" onclick="openVocabSearchHit(this)">
+            <div style="overflow-wrap: anywhere;">
+                <strong>${escapeHtml(h.word)}</strong>
+                <span style="opacity: 0.8; margin-left: 6px;">${escapeHtml(h.meaning)}</span>
+            </div>
+            <div style="font-size: 0.78rem; opacity: 0.65;">${escapeHtml(h.meta.name)} › 第 ${h.unitNo} 單元</div>
+        </div>`;
+        }
+        return `
+        <div class="vocab-item-row vocab-hit" style="flex-direction: column; align-items: stretch; gap: 4px; cursor: pointer;"
+             data-kind="vocab" data-unit-id="${escapeHtml(h.unit.id)}" data-word-id="${escapeHtml(h.w.id)}" onclick="openVocabSearchHit(this)">
             <div style="overflow-wrap: anywhere;">
                 <strong>${escapeHtml(h.w.word)}</strong>
                 <span style="opacity: 0.8; margin-left: 6px;">${escapeHtml(h.w.meanings.join('；'))}</span>
             </div>
-            ${h.w.reading ? `<div style="font-size: 0.85rem; opacity: 0.75;">${escapeHtml(h.w.reading)}</div>` : ''}
             <div style="font-size: 0.78rem; opacity: 0.65;">${escapeHtml(h.group.groupName || '')} › ${escapeHtml(h.unit.name || '')}</div>
-        </div>`).join('') +
+        </div>`;
+    }).join('') +
         (total > LIMIT ? `<p style="text-align:center; opacity:0.6; font-size:0.85rem;">共 ${total} 筆，只顯示前 ${LIMIT} 筆，請輸入更多字縮小範圍</p>` : '');
 }
 
-// 點搜尋結果：開啟該單元的編輯視窗，並捲到、閃一下那個單字
-function openVocabSearchHit(el) {
+// 點搜尋結果：自訂單字庫開啟該單元並捲到單字；內建單字才讀取原本的單字庫 JSON 顯示細節
+async function openVocabSearchHit(el) {
+    if (el.dataset.kind === 'builtin') {
+        const level = parseInt(el.dataset.level, 10);
+        const index = parseInt(el.dataset.index, 10);
+        const showLoader = typeof showHourglassLoading === 'function' && typeof hideHourglassLoading === 'function';
+        if (showLoader) showHourglassLoading('正在讀取單字詳細...', '正在讀取原本的單字庫資料，請稍候');
+        try {
+            const records = await fetchBuiltinRecordsCached(level);
+            const record = records[index];
+            if (!record) throw new Error('找不到這個單字');
+            const word = builtinVocabWord(record, 'blv' + level + '_' + index);
+            if (showLoader) hideHourglassLoading();
+            showVocabWordDetail(word);
+        } catch (e) {
+            if (showLoader) hideHourglassLoading();
+            alert('讀取單字詳細失敗：' + (e && e.message ? e.message : e));
+        }
+        return;
+    }
     const unitId = el.dataset.unitId;
     const wordId = el.dataset.wordId;
-    openVocabBankDetail(unitId);
+    await openVocabBankDetail(unitId);
     const row = Array.from(document.querySelectorAll('#vocab-rows-container .vocab-row'))
         .find(r => r.dataset.wordId === wordId);
     if (row) {

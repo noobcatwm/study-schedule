@@ -13,8 +13,8 @@
   <meta name="apple-mobile-web-app-title" content="讀書計畫">
   <meta name="theme-color" content="#050608">
   <link rel="manifest" href="manifest.webmanifest">
-  <link rel="apple-touch-icon" href="apple-touch-icon.png">
-  <link rel="icon" type="image/png" href="icon-192.png">
+  <link rel="apple-touch-icon" href="assets/apple-touch-icon.png">
+  <link rel="icon" type="image/png" href="assets/icon-192.png">
   <meta name="apple-mobile-web-app-status-bar-style" content="black">
   <script>
     // iOS 主畫面 App 的狀態列樣式（進階工具 > 外觀 可改）：頁面一載入就先套用，預設「深色不透明」
@@ -23,7 +23,7 @@
       document.querySelector('meta[name="apple-mobile-web-app-status-bar-style"]').setAttribute('content', __sb === 'translucent' ? 'black-translucent' : __sb);
     } catch (e) { /* 讀不到就維持預設 */ }
   </script>
-  <link rel="stylesheet" href="style.css">
+  <link rel="stylesheet" href="css/style.css">
   <script>
     // 程式出錯時，不要讓畫面一片黑：在最上方顯示錯誤訊息（可截圖回報）
     (function () {
@@ -71,7 +71,6 @@
     <!-- 今天：原本在日曆點「今天」會看到的內容 -->
     <section class="view active" id="view-today">
       <div class="view-scroll">
-        <div class="today-card" id="today-fsrs" style="margin-bottom: 12px;"></div>
         <div class="today-card">
           <div class="modal-header">
             <div class="modal-title" id="today-date">今天</div>
@@ -124,10 +123,12 @@
             <button class="action-btn" id="vocab-cols-btn" onclick="toggleVocabCols()" title="切換單欄 / 雙欄">單欄</button>
             <button class="action-btn" id="fsrs-btn" onclick="openFsrsModal()">單字複習</button>
             <button class="action-btn" id="wrongbook-btn" onclick="openWrongBookModal()">錯題本</button>
+            <button class="action-btn" onclick="openEffortDemo()">開啟示範</button>
+            <button class="action-btn" onclick="openBuiltinPickSetupModal()">熟悉度挑選</button>
             <button class="action-btn" onclick="openVocabCreateModal()">＋ 新增單字庫</button>
           </div>
         </div>
-        <input type="search" id="vocab-search-input" class="vocab-search" placeholder="搜尋單字、意思、讀音或補充" oninput="onVocabSearch()">
+        <input type="search" id="vocab-search-input" class="vocab-search" placeholder="搜尋單字或意思（含內建單字）" oninput="onVocabSearch()">
         <div id="vocab-group-list"></div>
         <div id="vocab-search-results" class="hidden"></div>
       </div>
@@ -167,6 +168,7 @@
         <button class="help-tab" data-page="audio" onclick="showHelpPage('audio')">發音</button>
         <button class="help-tab" data-page="backup" onclick="showHelpPage('backup')">備份與資料</button>
         <button class="help-tab" data-page="faq" onclick="showHelpPage('faq')">常見問題</button>
+        <button class="help-tab" data-page="sources" onclick="showHelpPage('sources')">詞庫來源</button>
       </div>
 
       <!-- 1. 快速上手 -->
@@ -175,7 +177,7 @@
 
         <h4>底部四個畫面</h4>
         <ul>
-          <li><b>今天</b>：最上方是「單字複習」卡片（今天到期的單字），下面是今天的計畫（含逾期未完成的），可直接打勾、輸入單字、開始背單字或新增計畫。</li>
+          <li><b>今天</b>：今天的計畫（含逾期未完成的），可直接打勾、輸入單字、開始背單字或新增計畫。</li>
           <li><b>日曆</b>：完整的行事曆，點日期格子可查看、新增或調整那一天。</li>
           <li><b>單字</b>：管理所有單字庫、搜尋單字、「單字複習」與錯題本。</li>
           <li><b>統計</b>：本週完成數、每週完成率、單字熟悉度、最常答錯的單字。</li>
@@ -194,7 +196,7 @@
           <li>在「今天」按「新增計畫」，任務類型選「固定間隔計畫」，勾選「啟用輔助記憶（背單字）」，一次建立很多單元的學習計畫。</li>
           <li>到了某個單元的那一天，按「輸入單字」，把這個單元的單字輸入進去（可用「批次貼上」或「拍照抓單字」）。</li>
           <li>按「開始」背單字或做測驗，完成後這個計畫就打勾。</li>
-          <li>答過的單字會自動進入 FSRS 複習：每個單字有自己的到期日，到期的單字出現在「今天」畫面最上方的「單字複習」卡片。</li>
+          <li>答過的單字會自動進入 FSRS 複習：每個單字有自己的到期日，到期的單字出現在「單字」畫面的「單字複習」按鈕。</li>
           <li>不熟或答錯的單字，會更早再出現，不需要另外排計畫。</li>
           <li>隔一陣子到「進階工具」匯出備份。</li>
         </ol>
@@ -330,7 +332,7 @@
         <div>單字的複習不再是固定的 1、3、7、14、30 天，而是用 FSRS（一種現代的記憶曲線算法）為每個單字各自估計「記憶穩定度」與「難度」：答得順的單字，間隔會越拉越長；常答錯的單字，會更頻繁出現。</div>
         <ul>
           <li><b>什麼時候開始排程</b>：任何一次作答（單元任務、從單字庫直接「開始」的練習、錯題本、單字複習）過的單字，都會進入排程，並算出下次複習日。沒答過的單字不會出現在複習裡。</li>
-          <li><b>到期的單字在哪裡</b>：「今天」畫面最上方的「單字複習」卡片，以及「單字」畫面的「單字複習」按鈕。到期的單字依單字庫分組，選一個單字庫開始，會依那個單字庫的學習模式出題（單字卡或選擇題、聽寫、拼寫）。逾期沒複習的單字不會消失，會一直留著，而且排在最前面。</li>
+          <li><b>到期的單字在哪裡</b>：「單字」畫面的「單字複習」按鈕。到期的單字依單字庫分組，選一個單字庫開始，會依那個單字庫的學習模式出題（單字卡或選擇題、聽寫、拼寫）。逾期沒複習的單字不會消失，會一直留著，而且排在最前面。</li>
           <li><b>單字卡的評分</b>：有四顆按鈕「不熟、模糊、熟、很熟」，每顆下面的小字是按下去之後大約多久會再出現。</li>
           <li><b>測驗的評分</b>：選擇題、拼寫、聽寫答對算「熟」、答錯算「不熟」。同一次練習裡，同一個單字不管答了幾題，只算一次複習，以最差的那一題為準。</li>
           <li><b>手動標記熟練</b>：已經很熟的單字（例如舊資料沒有進度），到「單字」畫面的單字庫或單元按「標記熟練」批次勾選，不用重新答題。</li>
@@ -342,7 +344,7 @@
         <h4>平衡每天的單字量</h4>
         <ul>
           <li><b>自動平衡複習日</b>（預設開）：單字答完之後，如果下次複習的間隔在 7 天以上，會在 FSRS 算出的日子前後一點點（約 ±10%，30 天以上 ±5%）挑「那天到期單字最少」的一天，並避開休息日，所以單字不會越積越擠在同幾天。間隔很短（7 天以內）的單字不調整。</li>
-          <li><b>每日複習上限</b>：設定後，每天只會出現這麼多個到期單字，最逾期的優先、一樣逾期就先複習記得比較不牢的；做不完的不會消失，會自動留到隔天。「今天」卡片、日曆與統計預報都會依上限估算。填 0 表示不限制。上限只算「到期」的複習，提前複習與學習新單元不扣額度。</li>
+          <li><b>每日複習上限</b>：設定後，每天只會出現這麼多個到期單字，最逾期的優先、一樣逾期就先複習記得比較不牢的；做不完的不會消失，會自動留到隔天。「單字」畫面的「單字複習」、日曆與統計預報都會依上限估算。填 0 表示不限制。上限只算「到期」的複習，提前複習與學習新單元不扣額度。</li>
           <li><b>休息日</b>：可以設定一段日期（或按「今天休息」），那幾天不出現單字複習，到期的單字順延到休息結束後；休息結束後如果積太多，配合每日上限就會逐天消化，或用「重新分配」攤開。</li>
           <li><b>重新分配複習日</b>：逾期堆積太多、或很多單字擠在同一天時，按一下，所有單字的到期日會依「每天最多 N 個」重新攤開（沒設上限時會問你，單字只會往後挪，不會提前；已經是最逾期的排最前面）。</li>
           <li><b>提前複習</b>：有空時，在「單字複習」視窗選「1、2、3、7 天內」到期的單字提前做掉（也包含被每日上限或休息日順延的），可以削平之後的高峰。提早複習的單字，記憶穩定度增加得會比準時複習少一點，這是 FSRS 的正常設計。</li>
@@ -365,6 +367,9 @@
 
         <h4>＋ 新增單字庫</h4>
         <div>單字畫面右上角。填「單字庫名稱」「起始單元」「新增單元數」「顯示字體」，會一次建立多個空白單元（例如「N3 核心單字 1」「N3 核心單字 2」…），單字之後再輸入。已有同名單字庫時，新單元會加進去；同名的單元會略過。</div>
+
+        <h4>內建單字庫</h4>
+        <div>單字畫面列表最上方的「內建單字庫」按鈕可進入內建詞庫：先選語言（英文詞彙 LV1–LV12、日文詞彙 LV1–LV6），再選 LV，進入該級的關卡路徑。路徑以每 40 個字為一個單元，顯示已掌握字數、學習進度與單元狀態；點單元可查看進度並開始學習或查看單字。第一次開始學習或查看單字時，會自動把該級加入單字庫（唯讀，每級 1000 個字、25 個單元；日文 LV6 為 1050 個字、27 個單元），例如「英文詞彙 LV1 1」「日文詞彙 LV1 1」…。單字、詞義、讀音放在原本的欄位；其餘詞條資訊（如搭配、辨析、標籤、語法、例句）會放進「補充」欄，LV9–LV12 詞條的英文原文釋義也會保留在「補充」欄；各詞來源不放入「補充」，統一列於「詞庫來源」頁。日文詞彙分為 LV1（核心常用詞）、LV2（次常用與進階詞）、LV3–LV6（進階與高階詞彙），詞義欄開頭標示詳細詞性（動詞的自他與五段／上一段／下一段、い形容詞、な形容詞等），讀音用假名；不收數字、單位、地名、國名、宗教名、日期、月份、年份等專有名詞。英文 LV1–LV6 依大考中心高中英文參考詞彙表編排（僅供非營利使用）；LV7–LV12 依語料詞頻挑選較低頻且有助精準表達的詞；LV9 兩批各 486 個詞頭，LV10–LV12 原各提供 972 個詞頭（皆一次完成），整併後十二級每級皆為 1,000 個詞頭、25 個單元，來源與授權說明見「詞庫來源」。每一條路徑（關卡、混成、自訂）都接上 FSRS：每個單元分成 n 關（n 是「每個單元天數」），一天只能過一關；第 1 關學該單元的新字（含本路徑今天到期的複習），第 2～n 關只複習本路徑今天到期的單字，當天沒有到期單字時可按「今天沒單字」完成關卡。目前單元外的環會顯示這一關的進度（斷處在正上方、順時針填充），超出路徑左右邊界的部分會被裁掉。全部單元完成後路徑顯示「此路徑已完結」，下面接一個沒有環的「複習單元」，可以無限天數、每天複習當天到期的單字（沒有到期時也有「今天沒單字」按鈕），也可以在複習單元裡選擇「結束路徑」或之後按「繼續路徑」；混成路徑升到最高級、本輪單字卡都翻完（沒有單字可以出了）時，最後的「新增單元」會變成這個複習單元，並記錄一開始選的等級，附上各級翻卡的努力紀錄圖表。路徑畫面上方的「明天（測試）」按鈕可以快轉一天，用來檢查下一關解鎖與單字到期（按「回到今天」可還原）。</div>
 
         <h4>單元列表</h4>
         <div>點單字庫的「檢視單元」。每個單元有三個按鈕：</div>
@@ -390,10 +395,10 @@
           <li>輸入或編輯單字的視窗裡有「拍照抓單字」按鈕（旁邊的圖片圖示是從相簿選圖）。手機會直接開後置相機，電腦則是選擇圖片檔。</li>
           <li><b>第一次使用</b>：按旁邊的設定圖示（或到「進階工具」的「AI 拍照掃描單字」區塊），貼上 Google Gemini API Key 並儲存（可在 Google AI Studio 免費建立）。Key 只存在這台裝置的瀏覽器，不會進備份檔，換裝置要重新貼。沒設定就按拍照，會先提醒你去設定。</li>
           <li><b>先標記再辨識</b>：選好照片後會先跳出「編輯標記照片」視窗，不會直接送出。相簿一次最多選 5 張，上方顯示「第 1/N 張」，可以按左右箭頭、點縮圖，或在標題列與縮圖列上左右滑動來切換；視窗裡也能再「新增」照片（拍照或相簿）、移除不要的那張。</li>
-          <li><b>標記工具</b>：螢光筆（黃、綠、粉，蓋在字上字還看得見）、畫筆（紅、藍，適合圈選）、打勾（點一下蓋一個勾）、橡皮擦（碰到哪一筆就擦掉那一筆）、裁切（拖曳選出要保留的範圍，可以去掉頁首頁尾）、復原（可連續復原，包含裁切）、清除（清掉這張照片上全部標記）。</li>
-          <li><b>兩種送出方式</b>：「完成標記，開始抓單字」會把你畫的圈選、劃記與打勾連同照片一起送出，AI 只提取有標記的單字（整頁都沒標記就處理整頁）；「跳過標記直接送出」不帶標記、解析整頁所有單字。多張照片會打包成同一個請求，結果合併成一份清單。</li>
+          <li><b>標記工具</b>：螢光筆（黃、綠、粉，蓋在字上字還看得見）、畫筆（深灰、淺灰、暗紅、淺紅、暗藍、淺藍，適合圈選）、打勾（點一下蓋一個勾，代表要收的單字）、打叉（點一下蓋一個叉，代表跳過、不要收）、橡皮擦（碰到哪一筆就擦掉那一筆）、裁切（拖曳選出要保留的範圍，可以去掉頁首頁尾）、復原（可連續復原，包含裁切）、清除（清掉這張照片上全部標記）。再按一次同一個工具可以取消選取，沒有工具時單指就能滑動照片；照片也可以用兩指縮放與移動，或用照片上方的 －／＋ 按鈕縮放、按百分比回到 100%。</li>
+          <li><b>兩種送出方式</b>：「標好了，收進單字庫」會把你畫的圈選、劃記、打勾與打叉連同照片一起送出，AI 只提取有標記的單字、跳過打叉的單字（整頁都沒標記就處理整頁）；「不標記，整頁都收」不帶標記、解析整頁所有單字。多張照片會打包成同一個請求，結果合併成一份清單。</li>
           <li>照片會先在手機上縮小（最長邊 1200px、JPEG 品質 0.8）再送給 Gemini 辨識，通常幾秒內完成。辨識期間會顯示「正在透過 AI 辨識單字中...」，按鈕會暫時鎖住。</li>
-          <li><b>篩選規則</b>：如果單字旁邊有手寫的打勾、畫線、圈選或螢光筆標記，只會抓有標記的單字；整頁都沒有記號才抓全部單字。</li>
+          <li><b>篩選規則</b>：如果單字旁邊有手寫的圈選、畫線、螢光筆或打勾標記，只會抓有標記的單字；被打叉的單字會跳過；整頁都沒有記號才抓全部單字。</li>
           <li>AI 會嚴格依單字書上實際出現的內容整理：單字、讀音，以及「每個詞性各是獨立的一個意思」（格式如 n.協定、vi.一致；不可數名詞 nu.、集合名詞 N.、集合且不可數 Nu.），單字書上的片語、搭配詞、同義反義字、例句與中譯則逐字收進補充欄（用換行分隔）。書上沒寫的欄位會留空，AI 不會自己補。</li>
           <li><b>進階設定</b>（在拍照視窗旁的「API 設定」或「進階工具」裡，預設收合）：可以修改給 AI 的 System Prompt（有「恢復預設值」按鈕），以及 Temperature（0～1，預設 0；0 最忠實、每次結果最一致）。改完會自動儲存在這台裝置。System Prompt 還可以存成「預設集」（另存為、載入、刪除），並在單字庫的「檢視單元」畫面為每個單字庫指定不同的預設集；沒有指定的單字庫使用全域的 System Prompt。</li>
           <li><b>批次貼上也可以用 AI</b>：貼上單字書的原文後按「AI 整理」，會用同一套規則整理成單字、詞性、讀音與補充，並進入同一個「確認匯入單字」視窗。</li>
@@ -588,6 +593,45 @@
         <div>先把 App 從背景滑掉重開；還是舊的話再重新整理網頁。請不要為此刪掉主畫面圖示，那會連資料一起刪除。</div>
       </div>
 
+      <!-- 9. 詞庫來源與收錄原則 -->
+      <div class="help-page" data-page="sources">
+        <h4>目標與計數方式</h4>
+        <div>12,000 以不重複的英文詞頭計算；大小寫差異不另算，屈折變化也不另算。現有 LV1–LV12 每級各 1,000 個詞頭，共 12,000 筆紀錄，按大小寫正規化後為 12,000 個不同詞頭，已達到 12,000 目標。整併時已移除 LV7–LV8 與 LV1–LV6 重複的 269 筆紀錄（含 LV2 內重複的 internet），把 LV1–LV6 超過每級 1,000 的 169 個低頻詞移至 LV7，並補入 267 個新詞頭（LV7 116、LV8 39、LV9–LV12 各 28）。屈折形式仍需完整詞族核對，暫計數尚非最終數。</div>
+
+        <h4>收錄與標記原則</h4>
+        <ul>
+          <li>以語料詞頻與實際用法作為收錄依據；依各級目標挑選，先和現有詞頭去重，不把屈折變化或片語灌進單字數。</li>
+          <li>CEFR、考試詞表與主題詞表用來標示程度、查漏與檢查覆蓋，不會把多份詞表直接相加；未核實的程度標籤不臆測填入。</li>
+          <li>新增詞條保留詞庫版本、原始排名或頻率資料及可用的主題／詞性標籤；各級來源、署名與授權條件集中列於本頁，不再逐字寫入單字「補充」。</li>
+        </ul>
+
+        <h4>目前內建詞表</h4>
+        <div>英文詞彙 LV1–LV6 依大考中心高中英文參考詞彙表編排，僅供非營利用途。LV7 第一批新增 243 個詞頭，以 NGSL-GR 1.0 頻率排名作候選與查核參考；第二批新增 243 個詞頭，從 Lingevo 的 OANC 書面詞頻表挑選較低頻、能精準表達想法的詞；第三批新增 243 個詞頭，選取 OANC 書面詞頻約 2.31 與 2.06 次／百萬詞的詞項；第四批新增 243 個詞頭，選取約 1.80 次／百萬詞的詞項，優先收錄有助精準表達的詞，並與既有詞頭及已辨識的屈折形式查重。LV8 第一批（整體第 5/24 批）新增 243 個詞頭，依 Lingevo OANC 書面詞頻表選取 6 tokens、約 1.54 次／百萬詞的候選，排除已收錄的完全相同詞頭，並優先保留有助精準表達的詞。LV8 第二批（整體第 6/24 批）再新增 243 個詞頭，依同一書面詞頻表選取 5 tokens、約 1.29 次／百萬詞的候選，排除已收錄的完全相同詞頭，並優先保留有助精準表達的詞。LV8 第三批（整體第 7/24 批）再新增 243 個詞頭，依同一書面詞頻表選取 4 tokens、約 1.03 次／百萬詞的候選，排除已收錄的完全相同詞頭及已辨識的屈折形式，並優先保留有助精準表達的詞。LV8 第四批（整體第 8/24 批）再新增 243 個詞頭，從同一書面詞頻表選取 3 tokens、約 0.77 次／百萬詞的候選，排除已收錄的詞頭與已辨識的屈折形式，並優先保留有助精準表達的詞。LV9 第一批（整體第 9/24 批）新增 486 個詞頭，從 OANC 書面詞頻表 3 tokens、約 0.77 次／百萬詞的候選中挑選，排除 LV1–LV8 的大小寫正規化詞頭和已辨識屈折形式，並兼顧語料文類分布。LV9 第二批（整體第 10/24 批）再新增 486 個詞頭，依同一詞頻表的 3 tokens、約 0.77 次／百萬詞候選選取，其中 400 筆接續 nuance 之後的候選，另有 86 筆 A–M 補充詞；排除 LV1–LV8 與 LV9 第一批的完全相同詞頭，並按 A–Z 排序。LV9 兩批、LV10–LV12 的詞義均整理為繁體中文，英文原文釋義另存並保留於「補充」欄；讀音依 CMU Pronouncing Dictionary 轉寫。LV10 一次新增 972 個詞頭，從 OANC 書面詞頻表 3 tokens、約 0.77 次／百萬詞的剩餘候選中挑選，排除 LV1–LV9 的完全相同詞頭、已辨識的屈折形式與不適合的專名，並兼顧語料文類分布；依 A–Z 排序。LV11 一次新增 972 個詞頭，從 OANC 書面詞頻表 4 tokens、約 1.03 次／百萬詞的剩餘候選中挑選，排除 LV1–LV10 的完全相同詞頭、已辨識的屈折形式與不適合的詞形，取得 Wiktionary 英文釋義後以釋義完整度與語料文類分布加權排序，取前 972 個後依 A–Z 排序。LV12 一次新增 972 個詞頭，先取 OANC 書面詞頻表 4 tokens、約 1.03 次／百萬詞尚未收錄的剩餘候選 275 個，再從 5 tokens、約 1.29 次／百萬詞的候選中，排除 LV1–LV11 的完全相同詞頭與已辨識的屈折形式後，取得 Wiktionary 英文釋義並依釋義完整度與語料文類分布加權排序，補足 697 個，共 972 個詞頭，依 A–Z 排序。LV7–LV12 每批詞頭依 A–Z 排序。詞頻表只提供候選依據，不直接照排名收錄。整併時再把 LV1–LV6 各級 OANC 書面詞頻最低的 53、39、17、22、7、31 個字（共 169 個）移至 LV7，移除與 LV1–LV6 重複的 LV7 257 筆與 LV8 11 筆紀錄；新補 267 個詞頭取自 OANC 書面詞頻 5 tokens（約 1.29 次／百萬詞）剩餘候選 114 個與 6 tokens（約 1.54 次／百萬詞）候選 153 個，皆排除既有詞頭與已辨識的屈折形式，依 Wiktionary 釋義完整度與文類分布挑選，分配到 LV7–LV12 後使每級皆為 1,000 個詞頭、25 個單元。</div>
+        <div>NGSL-GR 來源：Browne, C., &amp; Culligan, B. (2024), <i>The New General Service List - Graded Reader Edition</i>。原始排名清單已保存於 data/sources/ngsl-gr-1.0-rank.csv。NGSL-GR 詞表採 CC BY-SA 4.0；LV7 第一批詞頭的選擇與排序依相同方式分享，中文釋義、讀音與標籤為本專案整理。</div>
+        <div>Lingevo 的書面詞頻表來自約 390 萬個 OANC 書面語料詞次，包含 lemma、詞性、原始次數、每百萬詞頻及六種文類的次數。此為小型美式英文語料，低頻數值需審慎解讀；各批所用的詞性與頻率資料保留在 <a href="data/sources/oanc-wordfreq-written-lingevo.csv">專案保存的原始 CSV</a>。</div>
+        <div>LV9 兩批、LV10–LV12 詞義以各詞條的 <a href="https://en.wiktionary.org/wiki/Wiktionary:Main_Page" target="_blank" rel="noopener">Wiktionary</a> 英文釋義為依據，均整理為繁體中文，英文原文釋義另存並保留於「補充」欄。詞義依 CC BY-SA 4.0 授權並採相同方式分享；讀音依 <a href="https://github.com/cmusphinx/cmudict" target="_blank" rel="noopener">CMU Pronouncing Dictionary</a> 轉寫，依其 BSD 授權散布，授權文字見 <a href="data/sources/cmudict-LICENSE.txt">專案授權檔</a>。各詞條的 Lingevo/OANC 詞頻資料、Wiktionary 連結及來源授權標記保留於詞庫資料中，並集中列於本頁；單字「補充」不重複顯示來源。</div>
+
+        <h4>LV7–LV12 目前來源</h4>
+        <ul>
+          <li><b>NGSL-GR 1.0 頻率排名</b>（LV7 第一批 243 個詞頭）：Browne, C., &amp; Culligan, B. (2024), <i>The New General Service List - Graded Reader Edition</i>；詞表採 CC BY-SA 4.0。原始排名清單保存於 <a href="data/sources/ngsl-gr-1.0-rank.csv">data/sources/ngsl-gr-1.0-rank.csv</a>，來源頁面與下載連結見下方「擴充與標籤參考來源」。</li>
+          <li><b>Lingevo / OANC 書面詞頻表</b>（LV7 第二至四批、LV8 四批、LV9 兩批、LV10–LV12 及補齊之 267 個新詞）：Word lists by Lingevo (lingevo.com). Contains data derived from the Open American National Corpus (OANC), <a href="https://anc.org/data/oanc/" target="_blank" rel="noopener">https://anc.org/data/oanc/</a>。Lingevo 說明其衍生清單可自由使用及再散布（包含商業用途），並要求保留上述署名；各批使用的 token 數、每百萬詞頻與文類分布見上方批次說明，原始 CSV 保存於 <a href="data/sources/oanc-wordfreq-written-lingevo.csv">data/sources/oanc-wordfreq-written-lingevo.csv</a>。</li>
+          <li><b>Wiktionary</b>（LV9 兩批、LV10–LV12 及補齊之 267 個新詞詞義）：各詞條英文釋義整理為繁體中文，詞義依 CC BY-SA 4.0 授權並採相同方式分享；英文原文釋義保留於「補充」欄。</li>
+          <li><b>CMU Pronouncing Dictionary</b>（LV9 兩批、LV10–LV12 及補齊之 267 個新詞讀音）：ARPABET 讀音轉寫為 IPA，依其 BSD 授權散布，授權文字見 <a href="data/sources/cmudict-LICENSE.txt">專案授權檔</a>。</li>
+        </ul>
+
+        <h4>擴充與標籤參考來源</h4>
+        <ul>
+          <li><a href="https://www.newgeneralservicelist.com/ngsl-graded-reader" target="_blank" rel="noopener">New General Service List - Graded Reader（NGSL-GR）</a>：以分級讀物語料製作的 5,000 詞延伸詞表；LV7 第一批以其 1.0 頻率排名作候選與頻率查核參考，CC BY-SA 4.0。<a href="https://www.newgeneralservicelist.com/s/NGSL-GR_rank.csv" target="_blank" rel="noopener">下載排名清單</a>。</li>
+          <li><a href="https://lingevo.com/resources/" target="_blank" rel="noopener">Lingevo：OANC 英文詞頻清單</a>：提供書面詞頻 CSV；Lingevo 說明其衍生清單可自由使用及再散布（包含商業用途），並要求保留以下署名：<br><i>Word lists by Lingevo (lingevo.com).<br>Contains data derived from the Open American National Corpus (OANC), <a href="https://anc.org/data/oanc/" target="_blank" rel="noopener">https://anc.org/data/oanc/</a></i>。<a href="https://lingevo.com/resources/oanc/oanc_wordfreq_written.csv" target="_blank" rel="noopener">下載書面詞頻 CSV</a>。</li>
+          <li><a href="https://wortschatz.uni-leipzig.de/en/download" target="_blank" rel="noopener">Leipzig Corpora Collection</a>：提供依語料統計的英文詞頻清單，作為後續一般詞彙候選與頻率查核來源；依個別清單的來源及授權說明標示。</li>
+          <li><a href="https://www.newgeneralservicelist.com/new-general-service-list" target="_blank" rel="noopener">New General Service List（NGSL）</a>：以一般英文使用情境為主的語料詞表，採 CC BY-SA 4.0；可作為一般常用度與覆蓋率參考。</li>
+          <li><a href="https://github.com/openlanguageprofiles/olp-en-cefrj" target="_blank" rel="noopener">CEFR-J Vocabulary Profile</a>：提供 CEFR-J 程度標記；使用時依其說明引用來源。C1/C2 補充詞表另依 Octanove 的 CC BY-SA 4.0 條款標示。</li>
+          <li><a href="https://www.newgeneralservicelist.com/new-academic-word-list" target="_blank" rel="noopener">NAWL</a>（學術）、<a href="https://www.newgeneralservicelist.com/toeic-service-list" target="_blank" rel="noopener">TSL</a>（TOEIC）與 <a href="https://www.newgeneralservicelist.com/business-service-list" target="_blank" rel="noopener">BSL</a>（商務）：作為考試、學術及主題查漏標籤；詞表採 CC BY-SA 4.0，使用時保留署名與相同方式分享資訊。</li>
+        </ul>
+
+        <div class="help-note">NGSL-GR 排名用於候選與頻率查核，不單獨決定收錄；新增詞頭先與既有詞表去重，並排除已辨識的屈折形式。NGSL-GR 依 CC BY-SA 4.0 標示；OANC 衍生清單保留 Lingevo 與 OANC 署名。LV9–LV12 詞條均附繁體中文詞義，Wiktionary 英文原文釋義另存並保留於「補充」欄；LV7–LV12 各來源的歸屬與授權集中列於本頁，單字「補充」不顯示來源。</div>
+      </div>
+
       <button class="primary-btn" onclick="closeModal('help-modal')">我知道了</button>
     </div>
   </div>
@@ -771,6 +815,12 @@
           顯示逾期：開
         </button>
         <div style="font-size: 0.75rem; opacity: 0.6; margin-bottom: 5px;">開啟時，過期沒完成的計畫會標示逾期，並集中顯示在「今天」畫面。</div>
+        <button class="primary-btn tool-btn" style="margin-bottom: 5px;" onclick="openEffortDemo()">
+          一鍵開啟努力紀錄示範
+        </button>
+        <button class="primary-btn tool-btn" style="margin-bottom: 5px;" onclick="openMemoryInfo()">
+          顯示內存／儲存用量（測試）
+        </button>
         
       </div>
 
@@ -1063,17 +1113,6 @@
         <input type="text" id="vocab-create-name" placeholder="例如：N3 核心單字">
       </div>
 
-      <div style="display:flex; gap:10px; margin-bottom: 15px;">
-        <div class="form-group" style="flex:1; margin-bottom: 0;">
-          <label>起始單元</label>
-          <input type="number" id="vocab-create-start" value="1" min="1">
-        </div>
-        <div class="form-group" style="flex:1; margin-bottom: 0;">
-          <label>新增單元數</label>
-          <input type="number" id="vocab-create-count" value="5" min="1">
-        </div>
-      </div>
-
       <div class="form-group">
         <label>顯示字體</label>
         <select id="vocab-create-font">
@@ -1081,8 +1120,128 @@
           <option value="jp">日本字體 (Noto Sans JP)</option>
         </select>
       </div>
+      <p style="font-size:0.8rem; opacity:0.7; margin:0 0 12px;">建立後會進入單字庫路徑；按「新增單元」再用輸入或拍照抓單字加入。</p>
 
       <button class="primary-btn" onclick="saveNewVocabBank()">新增單字庫</button>
+    </div>
+  </div>
+
+  <!-- Modal: 讀取內建單字庫（英文詞彙 LV1–LV12、日文詞彙 LV1–LV6） -->
+  <div id="vocab-builtin-modal" class="modal-overlay">
+    <div class="modal-content">
+      <div class="modal-header">
+        <div class="modal-title">讀取內建單字庫</div>
+        <button class="close-btn" onclick="closeModal('vocab-builtin-modal')">X</button>
+      </div>
+
+      <div class="form-divider"></div>
+
+      <div style="margin-bottom: 8px; font-size: 0.85rem; opacity: 0.8;">每個單字庫每 40 個字切成一個單元。單字、詞義、讀音放在原本的欄位；搭配、辨析、標籤等其餘詞條資訊放進「補充」；來源統一見說明頁「詞庫來源」。已存在的同名單元會略過。</div>
+
+      <div id="vocab-builtin-list"></div>
+
+      <div style="display: flex; gap: 8px; margin: 10px 0;">
+        <button type="button" class="action-btn" onclick="toggleAllBuiltinVocab(true)">全選</button>
+        <button type="button" class="action-btn" onclick="toggleAllBuiltinVocab(false)">全不選</button>
+      </div>
+
+      <button class="primary-btn" id="vocab-builtin-load-btn" onclick="loadBuiltinVocab()">讀取選取的單字庫</button>
+    </div>
+  </div>
+
+  <!-- Modal: 內建單字庫（第一層語言 → 第二層 LV → 第三層關卡路徑） -->
+  <div id="builtin-browser-modal" class="modal-overlay">
+    <div class="modal-content builtin-browser-content" id="builtin-browser-content">
+      <div class="builtin-browser-head">
+        <div class="builtin-browser-head-main">
+          <button type="button" class="action-btn builtin-browser-back" onclick="builtinBrowserBack()" aria-label="返回上一層">← 返回</button>
+          <div class="builtin-browser-titles">
+            <div class="modal-title" id="builtin-browser-title">內建單字庫</div>
+            <div class="builtin-browser-sub" id="builtin-browser-sub"></div>
+          </div>
+        </div>
+        <div class="builtin-browser-tools">
+          <button type="button" class="action-btn" id="builtin-browser-cols-btn" onclick="toggleBuiltinBrowserCols()" title="切換單欄 / 雙欄">單欄</button>
+          <button type="button" class="close-btn" onclick="closeBuiltinBrowser()" aria-label="關閉">X</button>
+        </div>
+      </div>
+      <div class="builtin-browser-body" id="builtin-browser-body"></div>
+    </div>
+  </div>
+
+  <div id="builtin-pick-setup-modal" class="modal-overlay">
+    <div class="modal-content">
+      <div class="modal-header">
+        <div class="modal-title">熟悉度挑選</div>
+        <button class="close-btn" onclick="closeModal('builtin-pick-setup-modal')" aria-label="關閉">×</button>
+      </div>
+      <div class="form-group">
+        <label for="builtin-pick-start-level">選擇自己的起始程度</label>
+        <select id="builtin-pick-start-level">
+          <option value="1">Level 1</option><option value="2">Level 2</option><option value="3" selected>Level 3</option>
+          <option value="4">Level 4</option><option value="5">Level 5</option><option value="6">Level 6</option><option value="7">Level 7</option><option value="8">Level 8</option><option value="9">Level 9</option>
+          <option value="10">Level 10</option><option value="11">Level 11</option><option value="12">Level 12</option>
+          <option value="13">日文 LV1</option><option value="14">日文 LV2</option><option value="15">日文 LV3</option><option value="16">日文 LV4</option><option value="17">日文 LV5</option><option value="18">日文 LV6</option>
+        </select>
+      </div>
+      <div class="form-group">
+        <label for="builtin-pick-start-weight">起始 Level : 其他每個 Level 的比例</label>
+        <select id="builtin-pick-start-weight">
+          <option value="0.5">1 : 2（其他級稍多）</option>
+          <option value="1" selected>1 : 1（平均）</option>
+          <option value="2">2 : 1（起始級較多）</option>
+          <option value="3">3 : 1（起始級最多）</option>
+        </select>
+      </div>
+      <div class="form-group">
+        <label for="builtin-pick-limit">每個單元最多收錄幾個不熟的字？</label>
+        <input id="builtin-pick-limit" type="number" min="1" step="1" value="40">
+      </div>
+      <p class="builtin-pick-explainer">從你選的 Level 開始，並可調整它相對其他各級的抽取比例；每輪仍會隨機交錯所有尚未掃完的級別，不會漏掉或重複單字。向左滑表示熟悉，向右滑表示不熟並收進單元。未完成的單元會保留進度並沿用原本上限。</p>
+      <div id="builtin-pick-progress" class="builtin-pick-progress"></div>
+      <button type="button" class="action-btn builtin-pick-review-open-btn" id="builtin-pick-review-btn" onclick="openBuiltinFamiliarReviewModal()">回看已標熟悉的單字</button>
+      <button type="button" class="primary-btn" id="builtin-pick-start-btn" onclick="startBuiltinPickSession()">開始挑選</button>
+    </div>
+  </div>
+
+  <div id="builtin-familiar-review-modal" class="modal-overlay">
+    <div class="modal-content builtin-familiar-review-modal-content">
+      <div class="modal-header">
+        <div class="modal-title">回看已標熟悉的單字</div>
+        <button class="close-btn" onclick="closeModal('builtin-familiar-review-modal')" aria-label="關閉">×</button>
+      </div>
+      <div class="builtin-familiar-review-toolbar">
+        <label for="builtin-familiar-review-level">Level 篩選</label>
+        <select id="builtin-familiar-review-level" onchange="renderBuiltinFamiliarReview()">
+          <option value="all">全部 Level</option>
+          <option value="1">Level 1</option><option value="2">Level 2</option><option value="3">Level 3</option>
+          <option value="4">Level 4</option><option value="5">Level 5</option><option value="6">Level 6</option><option value="7">Level 7</option><option value="8">Level 8</option><option value="9">Level 9</option>
+          <option value="10">Level 10</option><option value="11">Level 11</option><option value="12">Level 12</option>
+          <option value="13">日文 LV1</option><option value="14">日文 LV2</option><option value="15">日文 LV3</option><option value="16">日文 LV4</option><option value="17">日文 LV5</option><option value="18">日文 LV6</option>
+        </select>
+      </div>
+      <div id="builtin-familiar-review-progress" class="builtin-familiar-review-progress"></div>
+      <div id="builtin-familiar-review-list" class="builtin-familiar-review-list"></div>
+    </div>
+  </div>
+
+  <div id="builtin-pick-modal" class="modal-overlay">
+    <div class="modal-content vocab-pick-modal-content">
+      <div class="modal-header">
+        <div class="modal-title">熟悉度挑選</div>
+        <button class="close-btn" onclick="closeModal('builtin-pick-modal')" aria-label="關閉">×</button>
+      </div>
+      <div id="builtin-pick-session"></div>
+    </div>
+  </div>
+
+  <div id="builtin-mixed-modal" class="modal-overlay">
+    <div class="modal-content vocab-pick-modal-content">
+      <div class="modal-header">
+        <div class="modal-title">混成單元</div>
+        <button class="close-btn" onclick="closeBuiltinMixedSession()" aria-label="關閉">×</button>
+      </div>
+      <div id="builtin-mixed-session"></div>
     </div>
   </div>
 
@@ -1209,18 +1368,20 @@
 
       <!-- 動態清單容器：放所有單字列 -->
       <div id="vocab-rows-container" style="flex: 1; overflow-y: auto; margin: 5px 0 10px 0; border: 1px solid var(--border); border-radius: 8px; padding: 8px; display: flex; flex-direction: column; gap: 8px; background: var(--bg);"></div>
+      <!-- 唯讀檢視：很多扁平單字卡，點一下看細節 -->
+      <div id="vocab-readonly-grid" class="vocab-readonly-grid hidden"></div>
       
       <!-- 底部操作按鈕：新增一行、儲存、返回 -->
       <div style="display: flex; gap: 8px; margin-bottom: 10px;">
-        <button class="action-btn" onclick="appendBlankVocabRow('vocab-rows-container')" style="flex: 1; border: 1px dashed var(--border); background: transparent; cursor: pointer;">
+        <button class="action-btn vocab-row-edit-only" onclick="appendBlankVocabRow('vocab-rows-container')" style="flex: 1; border: 1px dashed var(--border); background: transparent; cursor: pointer;">
           ＋ 新增一行單字
         </button>
-        <button class="action-btn" onclick="openVocabPaste('vocab-rows-container')" style="flex: 1; border: 1px dashed var(--border); background: transparent; cursor: pointer;">
+        <button class="action-btn vocab-row-edit-only" onclick="openVocabPaste('vocab-rows-container')" style="flex: 1; border: 1px dashed var(--border); background: transparent; cursor: pointer;">
           批次貼上
         </button>
       </div>
       <!-- AI 拍照抓單字：拍照／選相簿／設定 API Key -->
-      <div class="scan-row" style="margin-bottom: 10px; margin-top: -2px;">
+      <div class="scan-row vocab-row-edit-only" style="margin-bottom: 10px; margin-top: -2px;">
         <button type="button" class="action-btn scan-btn scan-main" onclick="startVocabScan('vocab-rows-container', 'camera')"><span class="ico" data-icon="camera"></span> 拍照抓單字</button>
         <button type="button" class="action-btn ic scan-btn" title="從相簿選圖" aria-label="從相簿選圖" onclick="startVocabScan('vocab-rows-container', 'gallery')"><span data-icon="image"></span></button>
         <button type="button" class="action-btn" title="API 設定（Gemini API Key）" aria-label="API 設定" style="display:inline-flex; align-items:center; gap:4px; white-space:nowrap;" onclick="openScanSettings()"><span class="ico" data-icon="settings"></span> API 設定</button>
@@ -1228,8 +1389,19 @@
 
       <div style="display: flex; gap: 10px;">
         <button class="action-btn" onclick="closeModal('vocab-detail-modal')" style="flex: 1;">返回</button>
-        <button class="action-btn" onclick="saveVocabDetailModal()" style="flex: 1; background: var(--accent); color: #fff;">儲存變更</button>
+        <button class="action-btn vocab-row-edit-only" onclick="saveVocabDetailModal()" style="flex: 1; background: var(--accent); color: #fff;">儲存變更</button>
       </div>
+    </div>
+  </div>
+
+  <!-- Modal: 唯讀單字細節 -->
+  <div id="vocab-word-detail-modal" class="modal-overlay">
+    <div class="modal-content" style="max-width: 560px; width: 92%;">
+      <div class="modal-header">
+        <div class="modal-title">單字細節</div>
+        <button class="close-btn" onclick="closeModal('vocab-word-detail-modal')" aria-label="關閉">X</button>
+      </div>
+      <div id="vocab-word-detail-body"></div>
     </div>
   </div>
 
@@ -1318,6 +1490,10 @@
   <!-- Modal: 編輯／標記照片（送出給 AI 之前） -->
   <div id="scan-edit-modal" class="modal-overlay">
     <div class="modal-content scan-edit-box">
+      <div class="scan-edit-intro">
+        <div class="scan-edit-title">收集單字</div>
+        <div class="scan-edit-sub">把書上要學的單字圈起來、塗螢光筆或打勾，AI 會整理成單字卡放進單字庫——這一步只是「收集單字」，不是背單字。</div>
+      </div>
       <div class="scan-edit-head" id="scan-edit-head">
         <button type="button" class="action-btn ic" title="上一張" aria-label="上一張" onclick="scanEditNav(-1)"><span data-icon="chevronLeft"></span></button>
         <div class="scan-edit-count" id="scan-edit-count">第 1/1 張</div>
@@ -1328,34 +1504,42 @@
         <button type="button" class="action-btn ic delete-btn" title="移除這張" aria-label="移除這張" onclick="scanEditRemove()"><span data-icon="trash"></span></button>
       </div>
       <div class="scan-edit-thumbs" id="scan-edit-thumbs"></div>
+      <div class="scan-edit-zoomrow">
+        <button type="button" class="action-btn ic" title="縮小" aria-label="縮小" onclick="scanEditZoom(-1)">−</button>
+        <button type="button" class="action-btn scan-edit-zoomval" id="scan-edit-zoom" title="重設縮放" onclick="scanEditZoom(0)">100%</button>
+        <button type="button" class="action-btn ic" title="放大" aria-label="放大" onclick="scanEditZoom(1)">＋</button>
+        <span class="scan-edit-zoomnote">兩指可縮放／移動照片</span>
+      </div>
       <div class="scan-edit-stage"><canvas id="scan-edit-canvas"></canvas></div>
       <div class="scan-edit-hint" id="scan-edit-hint"></div>
       <div class="scan-edit-tools" id="scan-edit-tools">
         <button type="button" onclick="scanEditUndo()"><span data-icon="undo"></span><i>復原</i></button>
         <button type="button" data-tool="pen" onclick="setScanTool('pen')"><span data-icon="pencil"></span><i>畫筆</i></button>
         <button type="button" data-tool="hl" onclick="setScanTool('hl')"><span data-icon="highlighter"></span><i>螢光筆</i></button>
-        <button type="button" data-tool="check" onclick="setScanTool('check')"><span data-icon="check"></span><i>打勾</i></button>
         <button type="button" data-tool="eraser" onclick="setScanTool('eraser')"><span data-icon="eraser"></span><i>橡皮擦</i></button>
+        <button type="button" data-tool="check" onclick="setScanTool('check')"><span data-icon="check"></span><i>打勾</i></button>
+        <button type="button" data-tool="cross" onclick="setScanTool('cross')"><span data-icon="x"></span><i>打叉</i></button>
         <button type="button" data-tool="crop" onclick="setScanTool('crop')"><span data-icon="crop"></span><i>裁切</i></button>
         <button type="button" class="danger" onclick="scanEditClear()"><span data-icon="trash"></span><i>清除</i></button>
       </div>
       <div class="scan-edit-colors" id="scan-edit-colors"></div>
       <div class="scan-edit-actions">
-        <button type="button" class="action-btn primary" onclick="finishScanEditor('marked')">完成標記，開始抓單字（只抓劃記處）</button>
+        <button type="button" class="action-btn primary" onclick="finishScanEditor('marked')">標好了，收進單字庫</button>
         <div style="display: flex; gap: 8px;">
           <button type="button" class="action-btn" style="flex: 1;" onclick="closeScanEditor()">取消</button>
-          <button type="button" class="action-btn" style="flex: 2;" onclick="finishScanEditor('full')">跳過標記直接送出（解析整頁）</button>
+          <button type="button" class="action-btn" style="flex: 2;" onclick="finishScanEditor('full')">不標記，整頁都收</button>
         </div>
       </div>
     </div>
   </div>
 
-  <!-- Modal: 辨識中 -->
+  <!-- Modal: 載入中（沙漏動畫） -->
   <div id="vocab-scan-loading" class="modal-overlay">
     <div class="modal-content" style="max-width: 320px; width: 80%; text-align: center; padding: 28px 20px;">
-      <div class="scan-spinner"></div>
-      <div style="margin-top: 14px; font-size: 1rem;">正在透過 AI 辨識單字中...</div>
-      <div style="margin-top: 6px; font-size: 0.78rem; opacity: 0.6;">通常需要幾秒鐘，請稍候</div>
+      <div class="crt-screen"><canvas class="crt-canvas" id="crt-loader-canvas"></canvas><div class="crt-scan"></div></div>
+      <div id="vocab-loading-title" style="margin-top: 14px; font-size: 1rem;">正在透過 AI 辨識單字中...</div>
+      <div id="vocab-loading-subtitle" style="margin-top: 6px; font-size: 0.78rem; opacity: 0.6;">通常需要幾秒鐘，請稍候</div>
+      <div class="loading-stripes" role="progressbar" aria-label="載入中"><i></i></div>
     </div>
   </div>
 
@@ -1459,15 +1643,66 @@
     </div>
   </div>
 
-  <script src="version.js"></script>
-  <script src="fsrs.js"></script>
-  <script src="config-state.js"></script>
-  <script src="vocab-fsrs.js"></script>
-  <script src="extras.js"></script>
-  <script src="main.js"></script>
-  <script src="vocab-manage.js"></script>
-  <script src="vocab-quiz.js"></script>
-  <script src="vocab-scan.js"></script>
-  <script src="vocab-scan-edit.js"></script>
+  <!-- Modal: 滑動確認（取代破壞性操作的 confirm） -->
+  <div id="swipe-confirm-modal" class="modal-overlay">
+    <div class="modal-content" style="max-width: 380px; width: 90%;">
+      <div class="modal-title" id="swipe-confirm-title">確認</div>
+      <p class="swipe-confirm-msg" id="swipe-confirm-msg"></p>
+      <div class="swipe-track" id="swipe-confirm-track">
+        <div class="swipe-fill" id="swipe-confirm-fill"></div>
+        <span class="swipe-label" id="swipe-confirm-label">往右滑動確認</span>
+        <div class="swipe-knob" id="swipe-confirm-knob" aria-label="往右滑動確認">
+          <svg class="swipe-arrow" viewBox="0 0 24 24" aria-hidden="true">
+            <path d="M5 12h12M13 6l6 6-6 6" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>
+          </svg>
+          <svg class="swipe-check" viewBox="0 0 24 24" aria-hidden="true">
+            <path d="M5 12.5l4.5 4.5L19 7.5" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/>
+          </svg>
+        </div>
+      </div>
+      <button type="button" class="action-btn" style="width: 100%; margin-top: 12px;" onclick="cancelSwipeConfirm()">取消</button>
+    </div>
+  </div>
+
+  <!-- Modal: 努力紀錄示範（mockup 預覽） -->
+  <div id="effort-demo-modal" class="modal-overlay">
+    <div class="modal-content" style="max-width: 440px; width: 96%; height: 90vh; height: 90dvh; max-height: 90dvh; display: flex; flex-direction: column; padding: 14px;">
+      <div class="modal-header" style="margin-bottom: 10px; flex: 0 0 auto;">
+        <div class="modal-title" style="font-size: 1.05rem;">努力紀錄示範</div>
+        <button class="close-btn" onclick="closeModal('effort-demo-modal')" aria-label="關閉">X</button>
+      </div>
+      <iframe id="effort-demo-frame" title="努力紀錄示範" style="flex: 1; width: 100%; min-height: 0; border: 1px solid var(--border); border-radius: 12px; background: var(--bg);"></iframe>
+    </div>
+  </div>
+
+  <!-- Modal: 內存／儲存用量（測試用） -->
+  <div id="memory-modal" class="modal-overlay">
+    <div class="modal-content" style="max-width: 520px; width: 94%;">
+      <div class="modal-header">
+        <div class="modal-title" style="font-size: 1.1rem;">內存／儲存用量（測試）</div>
+        <button class="close-btn" onclick="closeModal('memory-modal')" aria-label="關閉">X</button>
+      </div>
+      <div id="memory-info-body" style="font-size: 0.8rem; line-height: 1.55;"></div>
+      <div style="display: flex; gap: 8px; margin-top: 12px; flex-wrap: wrap;">
+        <button type="button" class="action-btn" style="flex: 1 1 40%;" onclick="exportData()">匯出備份</button>
+        <button type="button" class="action-btn" style="flex: 1 1 40%; background: var(--primary); color: #fff;" onclick="compressStorageWithConfirm()">立即重新壓縮</button>
+        <button type="button" class="action-btn" style="flex: 1;" onclick="renderMemoryInfo()">重新整理</button>
+        <button type="button" class="action-btn" style="flex: 1;" onclick="closeModal('memory-modal')">關閉</button>
+      </div>
+    </div>
+  </div>
+
+  <script src="js/version.js"></script>
+  <script src="js/fsrs.js"></script>
+  <script src="js/config-state.js"></script>
+  <script src="js/vocab-fsrs.js"></script>
+  <script src="js/extras.js"></script>
+  <script src="js/main.js"></script>
+  <script src="js/vocab-manage.js"></script>
+  <script src="js/builtin-browser.js"></script>
+  <script src="js/vocab-picker.js"></script>
+  <script src="js/vocab-quiz.js"></script>
+  <script src="js/vocab-scan.js"></script>
+  <script src="js/vocab-scan-edit.js"></script>
 </body>
 </html>

@@ -2,7 +2,7 @@
 capacities = JSON.parse(localStorage.getItem(DB_CAPS) || '[5,5,5,5,5,5,5]');
 recentColors = JSON.parse(localStorage.getItem(DB_COLORS) || '["#7d9d98", "#d0a977", "#a99bb8"]');
 quickPresets = [];
-try { quickPresets = JSON.parse(localStorage.getItem(DB_PRESETS) || '[]'); } catch (e) { quickPresets = []; }
+try { quickPresets = JSON.parse(storeGetItem(DB_PRESETS) || '[]'); } catch (e) { quickPresets = []; }
 if (!Array.isArray(quickPresets)) quickPresets = [];
 let selectedDateStr = "";
 
@@ -219,6 +219,8 @@ function buildCalendarMonths(fromOffset, toOffset, ctx) {
         
         let cell = document.createElement('div');
         cell.className = 'day-cell';
+        if (dateObj.getDay() === 6) cell.classList.add('week-last');
+        if (d === daysInMonth) cell.classList.add('month-end');
         cell.setAttribute('data-date', dateStr);
         
         // 判斷是否為過去日期
@@ -523,10 +525,10 @@ function selectedMove() {
     saveAndRefresh();
 }
 
-function selectedDelete() {
+async function selectedDelete() {
     const picked = getSelectedTasks();
     if (picked.length === 0) return;
-    if (!confirm(`確定要刪除選取的 ${picked.length} 個任務嗎？`)) return;
+    if (!(await swipeConfirm(`要刪除選取的 ${picked.length} 個任務嗎？刪除後無法復原。`, { title: '刪除任務', label: '往右滑動刪除', danger: true }))) return;
     const ids = new Set(picked.map(t => t.id));
     tasks = tasks.filter(t => !ids.has(t.id));
     clearCalendarSelection();
@@ -574,7 +576,7 @@ function openDayModal(dateStr) {
 
 // ---------- 快捷選擇 ----------
 function savePresets() {
-    localStorage.setItem(DB_PRESETS, JSON.stringify(quickPresets));
+    storeSetItem(DB_PRESETS, JSON.stringify(quickPresets));
 }
 
 function renderPresetSelect(selectedId = '') {
@@ -1030,11 +1032,11 @@ function getOverdueTasks(todayStr = todayString()) {
         .sort((a, b) => a.dueDate.localeCompare(b.dueDate));
 }
 
-function moveOverdueToToday() {
+async function moveOverdueToToday() {
     const todayStr = todayString();
     const overdue = getOverdueTasks(todayStr);
     if (overdue.length === 0) return;
-    if (!confirm(`確定把 ${overdue.length} 個逾期未完成的計畫全部移到今天嗎？`)) return;
+    if (!(await swipeConfirm(`要把 ${overdue.length} 個逾期未完成的計畫全部移到今天嗎？`, { title: '移到今天', label: '往右滑動確認' }))) return;
     overdue.forEach(t => { t.dueDate = todayStr; });
     saveAndRefresh();
 }
@@ -1118,11 +1120,10 @@ function toggleComplete(id) {
     justCompletedId = null;
 }
 
-function deleteTask(id) {
-    if(confirm('確定要刪除？')) {
+async function deleteTask(id) {
+    if (!(await swipeConfirm('要刪除這個任務嗎？刪除後無法復原。', { title: '刪除任務', label: '往右滑動刪除', danger: true }))) return;
     tasks = tasks.filter(x => x.id !== id);
     saveAndRefresh();
-    }
 }
 
 function getDailyLoad(dateStr, pendingTasks = []) {
@@ -1208,7 +1209,8 @@ function makePlanTask(s, unit, dateStr) {
     };
     if (s.enableVocab) {
         const bank = unit.vocabBankId ? doubleFind(unit.vocabBankId) : null;
-        t.vocabState = (bank && (bank.words || []).length > 0) ? 'ready' : 'need_input';
+        const bankWordCount = bank ? ((typeof isBuiltinUnitId === 'function' && isBuiltinUnitId(bank.id)) ? (bank.wordCount || 40) : (bank.words || []).length) : 0;
+        t.vocabState = bankWordCount > 0 ? 'ready' : 'need_input';
     }
     return t;
 }
@@ -1822,8 +1824,8 @@ function openToolsModal() {
 }
 
 
-function delayAllTasks() {
-    if(!confirm("確定要將今天起的所有計畫 (不含考試) 順延一天嗎？")) return;
+async function delayAllTasks() {
+    if (!(await swipeConfirm('要把今天起所有未完成的計畫（不含考試）順延一天嗎？', { title: '順延一天', label: '往右滑動順延' }))) return;
     const todayStr = todayString();
     tasks.forEach(t => {
     if (t.type !== 'exam' && !t.isCompleted && t.dueDate >= todayStr) {
@@ -1841,11 +1843,11 @@ function delayAllTasks() {
     alert("計畫已全數順延！好好休息。");
 }
 
-function deletePeriodicGroup(groupId) {
+async function deletePeriodicGroup(groupId) {
     // 刪除週期計畫只會移除行事曆上的任務，單字庫會保留
     const hasVocab = tasks.some(t => t.groupId === groupId && t.vocabBankId) || lazySeries.some(s => s.groupId === groupId && s.enableVocab);
     const note = hasVocab ? "\n\n單字庫不會被刪除，如需刪除請到底部的「單字」畫面。" : "";
-    if(!confirm("確定要刪除此週期計畫嗎？(所有與此相關的已排定、未排定任務都會移除)" + note)) return;
+    if (!(await swipeConfirm('要刪除這個週期計畫嗎？所有與此相關的已排定、未排定任務都會移除。' + note, { title: '刪除週期計畫', label: '往右滑動刪除', danger: true }))) return;
     tasks = tasks.filter(t => t.groupId !== groupId);
     lazySeries = lazySeries.filter(s => s.groupId !== groupId);   // 懶惰填充中還沒排入的部分也一併移除
     saveAndRefresh();
@@ -1853,7 +1855,7 @@ function deletePeriodicGroup(groupId) {
 }
 
 function saveAndRefresh() {
-    localStorage.setItem(DB_TASKS, JSON.stringify(tasks));
+    storeSetItem(DB_TASKS, JSON.stringify(tasks));
     if (typeof saveLazySeries === 'function') saveLazySeries();
     renderCalendar();
     renderToday();
@@ -2067,6 +2069,7 @@ function importData(event) {
                 lazySeries = Array.isArray(data.lazySeries) ? data.lazySeries : [];
                 migrateLegacySchedule();
                 migrateUnitPlansToOwnType();
+                if (typeof migrateLegacyVocabBanksToPaths === 'function') migrateLegacyVocabBanksToPaths();
                 lazyMigrationNote = '';
                 migratedOriginals = [];
                 if (migrationError) { alert('舊資料遷移失敗（備份的資料沒有被改動）：' + migrationError); migrationError = ''; }
@@ -2506,10 +2509,10 @@ function addSeriesUnit(groupId) {
     alert(message);
 }
 
-function deleteSeriesUnit(groupId, idx) {
+async function deleteSeriesUnit(groupId, idx) {
     const u = getSeriesUnits(groupId)[idx];
     if (!u) return;
-    if (!confirm(`確定要刪除單元「${u.title}」嗎？\n它在日曆上所有的計畫（含待複習單字任務）都會移除。單字庫不會被刪除。`)) return;
+    if (!(await swipeConfirm(`要刪除單元「${u.title}」嗎？\n它在日曆上所有的計畫（含待複習單字任務）都會移除。單字庫不會被刪除。`, { title: '刪除單元', label: '往右滑動刪除', danger: true }))) return;
     const reviewTitle = `待複習單字 (${u.title})`;
     tasks = tasks.filter(t => !(t.groupId === groupId && ((t.type === 'periodic' && t.title === u.title) || (t.type === 'vocab_review' && t.title === reviewTitle))));
 

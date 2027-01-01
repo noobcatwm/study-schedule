@@ -15,8 +15,10 @@ const SCAN_EDIT_MAX_IMAGES = 5;
 const SCAN_EDIT_BASE_SIDE = 1600;
 const SCAN_COLOR_CHOICES = {
     hl:    ['#ffe600', '#7cfc00', '#ff9ecb'],   // 螢光筆：黃、綠、粉
-    pen:   ['#e53935', '#1e66f5'],              // 畫筆：紅、藍
-    check: ['#e53935', '#1e66f5']               // 打勾印章：紅、藍
+    // 畫筆／打勾／打叉：深灰、淺灰、暗紅、淺紅、暗藍、淺藍
+    pen:   ['#3f3f46', '#a1a1aa', '#9b1c1c', '#ef8a84', '#1e3a8a', '#7cc4ff'],
+    check: ['#3f3f46', '#a1a1aa', '#9b1c1c', '#ef8a84', '#1e3a8a', '#7cc4ff'],
+    cross: ['#3f3f46', '#a1a1aa', '#9b1c1c', '#ef8a84', '#1e3a8a', '#7cc4ff']
 };
 
 let scanEdit = null;   // { open, items, index, tool, colors, drawing, cropDrag, append }
@@ -26,7 +28,7 @@ async function openScanEditor(files) {
     if (scanBusy) return;
     scanEdit = {
         open: true, items: [], index: 0, tool: 'hl',
-        colors: { hl: SCAN_COLOR_CHOICES.hl[0], pen: SCAN_COLOR_CHOICES.pen[0], check: SCAN_COLOR_CHOICES.check[0] },
+        colors: { hl: SCAN_COLOR_CHOICES.hl[0], pen: SCAN_COLOR_CHOICES.pen[0], check: SCAN_COLOR_CHOICES.check[2], cross: SCAN_COLOR_CHOICES.cross[4] },
         drawing: null, cropDrag: null, append: false
     };
     openModal('scan-edit-modal');
@@ -78,7 +80,7 @@ function loadScanImage(file) {
                 ctx.fillStyle = '#ffffff';
                 ctx.fillRect(0, 0, base.width, base.height);
                 ctx.drawImage(img, 0, 0, base.width, base.height);
-                resolve({ base: base, strokes: [], crop: null, history: [] });
+                resolve({ base: base, strokes: [], crop: null, history: [], zoom: 1, cx: 0.5, cy: 0.5 });
             } catch (e) {
                 reject(e);
             } finally {
@@ -103,14 +105,21 @@ function drawScanStroke(ctx, s, X, Y, k, u) {
     ctx.save();
     ctx.lineCap = 'round';
     ctx.lineJoin = 'round';
-    if (s.type === 'check') {
+    if (s.type === 'check' || s.type === 'cross') {
         const sz = 46 * u * k, cx = X(s.pts[0][0]), cy = Y(s.pts[0][1]);
         ctx.strokeStyle = s.color;
         ctx.lineWidth = 6 * u * k;
         ctx.beginPath();
-        ctx.moveTo(cx - 0.5 * sz, cy + 0.02 * sz);
-        ctx.lineTo(cx - 0.15 * sz, cy + 0.38 * sz);
-        ctx.lineTo(cx + 0.55 * sz, cy - 0.5 * sz);
+        if (s.type === 'check') {
+            ctx.moveTo(cx - 0.5 * sz, cy + 0.02 * sz);
+            ctx.lineTo(cx - 0.15 * sz, cy + 0.38 * sz);
+            ctx.lineTo(cx + 0.55 * sz, cy - 0.5 * sz);
+        } else {
+            ctx.moveTo(cx - 0.4 * sz, cy - 0.4 * sz);
+            ctx.lineTo(cx + 0.4 * sz, cy + 0.4 * sz);
+            ctx.moveTo(cx + 0.4 * sz, cy - 0.4 * sz);
+            ctx.lineTo(cx - 0.4 * sz, cy + 0.4 * sz);
+        }
         ctx.stroke();
     } else {
         if (s.type === 'hl') {
@@ -144,6 +153,29 @@ function currentScanView(item) {
     return (scanEdit.tool === 'crop' || !item.crop) ? scanFullView(item) : item.crop;   // 裁切工具時顯示整張，才拉得出範圍
 }
 
+// 舞台框（固定大小）裡，照片在目前倍率下的顯示尺寸與位移：
+// 放大時是整張照片放大，只有超出舞台框的部分才被切掉；某一軸還塞得進舞台框時就置中
+function scanStageLayout(item, canvas) {
+    const stage = canvas.parentElement;
+    const availW = Math.max(1, stage.clientWidth - 8);
+    const availH = Math.max(1, stage.clientHeight - 8);
+    const base = currentScanView(item);
+    const fit = Math.min(availW / base.w, availH / base.h);
+    const zoom = Math.max(1, Math.min(4, item.zoom || 1));
+    const dispW = Math.max(1, base.w * fit * zoom);
+    const dispH = Math.max(1, base.h * fit * zoom);
+    const cx = item.cx == null ? 0.5 : Math.max(0, Math.min(1, item.cx));
+    const cy = item.cy == null ? 0.5 : Math.max(0, Math.min(1, item.cy));
+    const rangeX = Math.max(0, dispW - availW);
+    const rangeY = Math.max(0, dispH - availH);
+    return {
+        dispW: dispW, dispH: dispH,
+        rangeX: rangeX, rangeY: rangeY,
+        left: rangeX > 0.5 ? 4 - cx * rangeX : (stage.clientWidth - dispW) / 2,
+        top: rangeY > 0.5 ? 4 - cy * rangeY : (stage.clientHeight - dispH) / 2
+    };
+}
+
 function renderScanEditor() {
     if (!scanEdit) return;
     const item = scanEdit.items[scanEdit.index];
@@ -158,14 +190,17 @@ function renderScanEditor() {
     const hint = document.getElementById('scan-edit-hint');
     if (hint) {
         const hints = {
-            hl: '用手指在要抓的單字上塗一下（螢光筆）',
-            pen: '用手指圈起要抓的單字（畫筆）',
-            check: '點一下要抓的單字旁邊，蓋上打勾',
+            hl: '用手指在要收的單字上塗一下（螢光筆）',
+            pen: '用手指圈起要收的單字（畫筆）',
+            check: '點一下要收的單字，蓋上打勾',
+            cross: '點一下不要的單字，蓋上打叉（AI 會跳過它）',
             eraser: '碰到哪一筆就擦掉哪一筆',
             crop: item && item.crop ? '拖曳選出新的裁切範圍（按「復原」可取消目前的裁切）' : '拖曳選出要保留的範圍，放開後裁切'
         };
-        hint.textContent = hints[scanEdit.tool] || '';
+        hint.textContent = (scanEdit.tool ? (hints[scanEdit.tool] || '') : '沒選工具：單指滑動照片') + '・兩指可縮放、移動照片';
     }
+    const zoomLabel = document.getElementById('scan-edit-zoom');
+    if (zoomLabel) zoomLabel.textContent = item ? Math.round((item.zoom || 1) * 100) + '%' : '100%';
     renderScanThumbs();
     if (!item || !canvas) {
         if (canvas) { canvas.width = 1; canvas.height = 1; }
@@ -173,11 +208,20 @@ function renderScanEditor() {
     }
 
     const view = currentScanView(item);
-    const scale = Math.min(1, 1400 / Math.max(view.w, view.h));
+    // 固定以最長邊 1200px 繪製整張（裁切範圍）；放大時只放大顯示、不重新裁切
+    const scale = 1200 / Math.max(view.w, view.h);
     canvas.width = Math.max(1, Math.round(view.w * scale));
     canvas.height = Math.max(1, Math.round(view.h * scale));
+    scanEdit.liveView = view;
     const ctx = canvas.getContext('2d');
     paintScanItem(ctx, item, view, canvas.width, canvas.height, true);
+
+    // 放大是整個 canvas 依倍率放大，被固定的舞台框切掉；沒有超出舞台框就完整顯示
+    const lay = scanStageLayout(item, canvas);
+    canvas.style.width = Math.round(lay.dispW) + 'px';
+    canvas.style.height = Math.round(lay.dispH) + 'px';
+    canvas.style.left = Math.round(lay.left) + 'px';
+    canvas.style.top = Math.round(lay.top) + 'px';
 
     // 裁切預覽：框外變暗
     if (scanEdit.tool === 'crop' && scanEdit.cropDrag) {
@@ -240,8 +284,28 @@ function renderScanThumbs() {
 // ---------- 工具列動作 ----------
 function setScanTool(tool) {
     if (!scanEdit) return;
-    scanEdit.tool = tool;
+    // 再按一次同一個工具＝取消選取，回到「沒有工具」的單指滑動模式
+    scanEdit.tool = (scanEdit.tool === tool) ? null : tool;
     scanEdit.cropDrag = null;
+    scanGesture = null;
+    scanPan = null;
+    if (scanEdit.tool === 'crop') {   // 裁切時固定看整張照片
+        const item = scanEdit.items[scanEdit.index];
+        if (item) { item.zoom = 1; item.cx = 0.5; item.cy = 0.5; }
+    }
+    renderScanEditor();
+}
+
+// 放大／縮小：dir > 0 放大、dir < 0 縮小、dir = 0 回到 100%
+function scanEditZoom(dir) {
+    if (!scanEdit) return;
+    const item = scanEdit.items[scanEdit.index];
+    if (!item) return;
+    if (scanEdit.tool === 'crop') return;
+    const z = item.zoom || 1;
+    const next = dir === 0 ? 1 : Math.max(1, Math.min(4, z * (dir > 0 ? 1.5 : 1 / 1.5)));
+    item.zoom = next;
+    if (next <= 1.001) { item.zoom = 1; item.cx = 0.5; item.cy = 0.5; }
     renderScanEditor();
 }
 
@@ -268,6 +332,7 @@ function scanEditClear() {
     pushScanHistory(item);
     item.strokes = [];
     item.crop = null;
+    item.zoom = 1; item.cx = 0.5; item.cy = 0.5;
     renderScanEditor();
 }
 
@@ -298,11 +363,15 @@ function scanEditAdd(source) {
 }
 
 // ---------- 手指 / 滑鼠在畫布上的動作 ----------
+const scanPointers = new Map();   // 目前按在畫布上的手指（pointerId → 座標）
+let scanGesture = null;           // 兩指縮放／移動的起始狀態
+let scanPan = null;               // 單指滑動照片的起始狀態（沒有選工具時）
+
 function scanPointerToImage(e) {
     const item = scanEdit.items[scanEdit.index];
     const canvas = document.getElementById('scan-edit-canvas');
     const rect = canvas.getBoundingClientRect();
-    const view = currentScanView(item);
+    const view = scanEdit.liveView || currentScanView(item);
     const fx = rect.width ? (e.clientX - rect.left) / rect.width : 0;
     const fy = rect.height ? (e.clientY - rect.top) / rect.height : 0;
     return [view.x + Math.min(1, Math.max(0, fx)) * view.w, view.y + Math.min(1, Math.max(0, fy)) * view.h];
@@ -316,7 +385,7 @@ function eraseScanAt(item, pt) {
     const r2 = Math.pow(28 * u, 2);
     const before = item.strokes.length;
     item.strokes = item.strokes.filter(s => {
-        if (s.type === 'check') return scanDist2(s.pts[0], pt) > Math.pow(46 * u, 2) * 0.5;
+        if (s.type === 'check' || s.type === 'cross') return scanDist2(s.pts[0], pt) > Math.pow(46 * u, 2) * 0.5;
         return !s.pts.some(p => scanDist2(p, pt) <= r2);
     });
     return item.strokes.length !== before;
@@ -328,13 +397,54 @@ function scanCropRect(drag) {
     return { x: x1, y: y1, w: x2 - x1, h: y2 - y1 };
 }
 
+// 第二根手指按下來時，取消正在畫的那一筆，改成兩指縮放／移動
+function cancelScanDrawing() {
+    if (!scanEdit || !scanEdit.drawing) return;
+    const item = scanEdit.items[scanEdit.index];
+    const d = scanEdit.drawing;
+    scanEdit.drawing = null;
+    scanEdit.cropDrag = null;
+    if (!item) return;
+    if (d.kind === 'stroke' || d.kind === 'check' || d.kind === 'cross') {
+        item.strokes.pop();
+    } else if (d.kind === 'erase' && d.snapshot) {
+        item.strokes = d.snapshot.strokes;
+    }
+    if (d.pushed && item.history.length) item.history.pop();
+}
+
 function onScanPointerDown(e) {
     if (!scanEdit || scanEdit.items.length === 0) return;
     if (e.button !== undefined && e.button !== 0) return;
     e.preventDefault();
     const canvas = e.currentTarget;
     if (canvas.setPointerCapture && e.pointerId !== undefined) { try { canvas.setPointerCapture(e.pointerId); } catch (err) { /* 模擬環境沒有 */ } }
+
+    scanPointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    if (scanPointers.size === 2) {
+        // 兩指：縮放＋移動
+        cancelScanDrawing();
+        scanPan = null;
+        const item = scanEdit.items[scanEdit.index];
+        const pts = Array.from(scanPointers.values());
+        scanGesture = {
+            dist: Math.max(1, Math.hypot(pts[0].x - pts[1].x, pts[0].y - pts[1].y)),
+            midX: (pts[0].x + pts[1].x) / 2, midY: (pts[0].y + pts[1].y) / 2,
+            zoom: item.zoom || 1,
+            cx: item.cx == null ? 0.5 : item.cx,
+            cy: item.cy == null ? 0.5 : item.cy
+        };
+        renderScanEditor();
+        return;
+    }
+    if (scanPointers.size > 2 || scanGesture) return;
+
     const item = scanEdit.items[scanEdit.index];
+    if (!scanEdit.tool) {
+        // 沒有選工具：單指滑動照片（放大後才有得滑）
+        scanPan = { id: e.pointerId, x: e.clientX, y: e.clientY, cx: item.cx == null ? 0.5 : item.cx, cy: item.cy == null ? 0.5 : item.cy };
+        return;
+    }
     const pt = scanPointerToImage(e);
     const tool = scanEdit.tool;
 
@@ -342,11 +452,11 @@ function onScanPointerDown(e) {
         pushScanHistory(item);
         const stroke = { type: tool, color: scanEdit.colors[tool], pts: [pt] };
         item.strokes.push(stroke);
-        scanEdit.drawing = { kind: 'stroke', stroke: stroke };
-    } else if (tool === 'check') {
+        scanEdit.drawing = { kind: 'stroke', stroke: stroke, pushed: true };
+    } else if (tool === 'check' || tool === 'cross') {
         pushScanHistory(item);
-        item.strokes.push({ type: 'check', color: scanEdit.colors.check, pts: [pt] });
-        scanEdit.drawing = { kind: 'check' };
+        item.strokes.push({ type: tool, color: scanEdit.colors[tool], pts: [pt] });
+        scanEdit.drawing = { kind: tool, pushed: true };
     } else if (tool === 'eraser') {
         const snapshot = { strokes: item.strokes.slice(), crop: item.crop };
         scanEdit.drawing = { kind: 'erase', snapshot: snapshot, pushed: false };
@@ -359,7 +469,47 @@ function onScanPointerDown(e) {
 }
 
 function onScanPointerMove(e) {
-    if (!scanEdit || !scanEdit.drawing) return;
+    if (scanPointers.has(e.pointerId)) scanPointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    if (!scanEdit) return;
+
+    if (scanGesture && scanPointers.size >= 2) {
+        e.preventDefault();
+        const item = scanEdit.items[scanEdit.index];
+        if (!item) return;
+        const pts = Array.from(scanPointers.values()).slice(0, 2);
+        const dist = Math.max(1, Math.hypot(pts[0].x - pts[1].x, pts[0].y - pts[1].y));
+        const midX = (pts[0].x + pts[1].x) / 2, midY = (pts[0].y + pts[1].y) / 2;
+        const zoom = Math.max(1, Math.min(4, scanGesture.zoom * dist / scanGesture.dist));
+        item.zoom = zoom;
+        if (zoom > 1.001) {
+            // 位移：手指往右／下拖，照片跟著往右／下（只在照片大於舞台框的那一軸能拖）
+            const lay = scanStageLayout(item, document.getElementById('scan-edit-canvas'));
+            const dx = midX - scanGesture.midX, dy = midY - scanGesture.midY;
+            item.cx = lay.rangeX > 0.5 ? Math.max(0, Math.min(1, scanGesture.cx - dx / lay.rangeX)) : scanGesture.cx;
+            item.cy = lay.rangeY > 0.5 ? Math.max(0, Math.min(1, scanGesture.cy - dy / lay.rangeY)) : scanGesture.cy;
+        } else {
+            item.zoom = 1;
+            item.cx = 0.5;
+            item.cy = 0.5;
+        }
+        renderScanEditor();
+        return;
+    }
+
+    if (scanPan && scanPan.id === e.pointerId && scanPointers.size === 1) {
+        // 單指滑動照片
+        e.preventDefault();
+        const item = scanEdit.items[scanEdit.index];
+        if (!item) return;
+        const lay = scanStageLayout(item, document.getElementById('scan-edit-canvas'));
+        const dx = e.clientX - scanPan.x, dy = e.clientY - scanPan.y;
+        if (lay.rangeX > 0.5) item.cx = Math.max(0, Math.min(1, scanPan.cx - dx / lay.rangeX));
+        if (lay.rangeY > 0.5) item.cy = Math.max(0, Math.min(1, scanPan.cy - dy / lay.rangeY));
+        renderScanEditor();
+        return;
+    }
+
+    if (!scanEdit.drawing) return;
     e.preventDefault();
     const item = scanEdit.items[scanEdit.index];
     const pt = scanPointerToImage(e);
@@ -376,7 +526,19 @@ function onScanPointerMove(e) {
 }
 
 function onScanPointerUp(e) {
-    if (!scanEdit || !scanEdit.drawing) return;
+    scanPointers.delete(e.pointerId);
+    if (scanPan && scanPan.id === e.pointerId) { scanPan = null; return; }
+    if (!scanEdit) return;
+    if (scanGesture) {
+        if (scanPointers.size < 2) {
+            scanGesture = null;
+            scanEdit.drawing = null;
+            scanEdit.cropDrag = null;
+            renderScanEditor();
+        }
+        return;
+    }
+    if (!scanEdit.drawing) return;
     const item = scanEdit.items[scanEdit.index];
     const d = scanEdit.drawing;
     scanEdit.drawing = null;
@@ -387,6 +549,7 @@ function onScanPointerUp(e) {
         if (r.w >= W * 0.1 && r.h >= H * 0.1) {   // 太小的框當成誤觸，不裁切
             pushScanHistory(item);
             item.crop = { x: Math.max(0, r.x), y: Math.max(0, r.y), w: Math.min(W - Math.max(0, r.x), r.w), h: Math.min(H - Math.max(0, r.y), r.h) };
+            item.zoom = 1; item.cx = 0.5; item.cy = 0.5;
             scanEdit.tool = 'hl';   // 裁完回到螢光筆
         }
     }
