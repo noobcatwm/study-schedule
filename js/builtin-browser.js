@@ -2,12 +2,11 @@
 // builtin-browser.js：內建單字庫瀏覽
 //   第一層：語言（英文／日文），格式同單字庫，可切單欄／雙欄
 //   第二層：該語言的 LV 列表（格式同單字庫，只有「進入」按鈕）
-//   第三層：該 LV 的關卡路徑（側視立體按鈕、單元進度、寶箱、獎章）
+//   第三層：該 LV 的關卡路徑（側視立體按鈕、單元進度、獎章）
 // 單字庫的實際內容（每級 40 字 × 25 單元）沿用 BUILTIN_VOCAB_LEVELS；
 // 進度由 FSRS 單字卡（blv{level}_{index}）計算，不另存一份進度。
 // ==========================================
 
-const DB_BUILTIN_PATH_CHESTS = `builtinPathChests_${DB_VERSION}`;
 const BUILTIN_PATH_OFFSETS = [0, -46, -68, -46, 0, 46, 68, 46];
 const BUILTIN_PATH_STAR_D = 'M12 2.6l2.86 5.8 6.4.93-4.63 4.51 1.09 6.37L12 17.2l-5.72 3.01 1.09-6.37L2.74 9.33l6.4-.93z';
 
@@ -249,7 +248,6 @@ function builtinPathDaysSelectHtml(pathKey) {
     return `<div class="bp-pace-row">
         <label>每個單元天數</label>
         <select onchange="changeBuiltinPathDays(this.dataset.pathKey, this.value)" data-path-key="${escapeHtml(pathKey)}">${options}</select>
-        <span>每 ${current} 天一個單元・每天只能學習一次・每 ${current} 天可新增一個單元</span>
     </div>`;
 }
 
@@ -419,7 +417,6 @@ function memoryKeyLabel(key) {
         [/^builtinMixedPath/, '混成路徑進度'],
         [/^builtinPathMeta/, '路徑關卡進度'],
         [/^builtinPickProgress/, '熟悉度挑選進度'],
-        [/^builtinPathChests/, '複習寶箱'],
         [/^calendarTasks/, '計畫任務'],
         [/^lazySeries/, '懶惰填充'],
         [/^calendarCaps/, '每日負荷'],
@@ -695,6 +692,28 @@ function closeBuiltinBrowser() {
     builtinBrowserState = { layer: 1, langKey: null, level: null };
 }
 
+// 路徑右上角的「學習模式」：把學習模式設定與單元列表從路徑畫面搬到固定標題列
+function openBuiltinBrowserModeSettings() {
+    const st = builtinBrowserState;
+    if (!st || st.layer !== 3) return;
+    closeBuiltinPathSheet();
+    if (st.customGroupId) {
+        if (typeof openVocabUnitsModal === 'function') openVocabUnitsModal(st.customGroupId);
+        return;
+    }
+    if (st.mixed) {
+        const lang = getBuiltinBrowserLang(st.langKey);
+        if (!lang) return;
+        const group = builtinMixedGroupForLang(lang.key);
+        if (group && typeof openVocabUnitsModal === 'function') openVocabUnitsModal(group.groupId);
+        return;
+    }
+    const meta = getBuiltinBrowserMeta(st.level);
+    if (!meta) return;
+    const group = ensureBuiltinBrowserGroup(meta);
+    if (group && typeof openVocabUnitsModal === 'function') openVocabUnitsModal(group.groupId);
+}
+
 function enterCustomPath(groupId) {
     const group = (typeof vocabBanks !== 'undefined' ? vocabBanks : []).find(g => g.groupId === groupId);
     if (!group) { alert('找不到這個單字庫。'); return; }
@@ -752,6 +771,7 @@ function renderBuiltinBrowser() {
     const subEl = document.getElementById('builtin-browser-sub');
     const body = document.getElementById('builtin-browser-body');
     const colsBtn = document.getElementById('builtin-browser-cols-btn');
+    const modeBtn = document.getElementById('builtin-browser-mode-btn');
     if (!content || !titleEl || !subEl || !body) return;
 
     const st = builtinBrowserState;
@@ -760,8 +780,13 @@ function renderBuiltinBrowser() {
     content.classList.toggle('is-path', st.layer === 3);
     if (colsBtn) {
         colsBtn.classList.toggle('hidden', st.layer === 3);
-        colsBtn.textContent = getVocabCols() === 2 ? '單欄' : '雙欄';
+        const nextSingle = getVocabCols() === 2;
+        const label = nextSingle ? '切換成單欄' : '切換成雙欄';
+        if (typeof iconSvg === 'function') colsBtn.innerHTML = iconSvg(nextSingle ? 'columns1' : 'columns2');
+        colsBtn.title = label;
+        colsBtn.setAttribute('aria-label', label);
     }
+    if (modeBtn) modeBtn.classList.toggle('hidden', st.layer !== 3);
 
     if (st.layer === 1) {
         const langs = builtinBrowserLanguageGroups();
@@ -1034,30 +1059,6 @@ function getBuiltinPathProgress(meta) {
 }
 
 // ------------------------------------------
-// 寶箱開啟狀態（存在裝置，跟著該關卡）
-// ------------------------------------------
-function getBuiltinPathChestStore() {
-    try {
-        const o = JSON.parse(storeGetItem(DB_BUILTIN_PATH_CHESTS) || '{}');
-        return (o && typeof o === 'object' && !Array.isArray(o)) ? o : {};
-    } catch (e) {
-        return {};
-    }
-}
-
-function builtinPathChestOpened(level, to) {
-    const store = getBuiltinPathChestStore();
-    return !!(store[level] && store[level][String(to)]);
-}
-
-function setBuiltinPathChestOpened(level, to) {
-    const store = getBuiltinPathChestStore();
-    if (!store[level] || typeof store[level] !== 'object' || Array.isArray(store[level])) store[level] = {};
-    store[level][String(to)] = true;
-    try { storeSetItem(DB_BUILTIN_PATH_CHESTS, JSON.stringify(store)); } catch (e) { /* 空間不足不影響使用 */ }
-}
-
-// ------------------------------------------
 // 第三層：關卡路徑畫面
 // ------------------------------------------
 function builtinPathShapeSvg() {
@@ -1077,26 +1078,6 @@ function builtinPathLockIcon() {
 
 function builtinPathTrophyIcon() {
     return '<svg class="bp-ico bp-trophy-icon" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M8 21h8"/><path d="M12 17.5V21"/><path d="M7 4h10v5a5 5 0 0 1-10 0V4z"/><path d="M7 6H4.2a2.8 2.8 0 0 0 2.8 4H7"/><path d="M17 6h2.8A2.8 2.8 0 0 0 17 10h-.2"/></svg>';
-}
-
-function builtinPathChestSvg() {
-    return '<svg class="bp-chest-svg" viewBox="0 0 64 64" aria-hidden="true">' +
-        '<rect class="bp-ch-body" x="9" y="27" width="46" height="27" rx="7"/>' +
-        '<rect class="bp-ch-body-dark" x="9" y="44" width="46" height="10" rx="5"/>' +
-        '<rect class="bp-ch-band" x="12" y="32" width="6" height="21" rx="2.5"/>' +
-        '<rect class="bp-ch-band" x="46" y="32" width="6" height="21" rx="2.5"/>' +
-        '<rect class="bp-ch-inner" x="15" y="33" width="34" height="4" rx="2"/>' +
-        '<rect class="bp-ch-lid" x="6" y="16" width="52" height="17" rx="8"/>' +
-        '<rect class="bp-ch-band" x="6" y="23" width="52" height="5"/>' +
-        '<rect class="bp-ch-lid-light" x="6" y="16" width="52" height="6" rx="3"/>' +
-        '<rect class="bp-ch-lock" x="26" y="25" width="12" height="13" rx="3.5"/>' +
-        '<circle class="bp-ch-key" cx="32" cy="30.5" r="2"/>' +
-        '<rect class="bp-ch-key" x="31" y="31.5" width="2" height="4.5" rx="1"/>' +
-        '</svg>';
-}
-
-function builtinPathCheckBadgeSvg() {
-    return '<svg class="bp-chest-check" viewBox="0 0 24 24" aria-hidden="true"><circle class="bp-cb-bg" cx="12" cy="12" r="10.5"/><path class="bp-cb-mark" d="M7.2 12.4l3.1 3.1 6.5-6.6"/></svg>';
 }
 
 function builtinPathLockBadgeSvg() {
@@ -1167,28 +1148,21 @@ function builtinPathPhraseHtml(node, off) {
         '</div>';
 }
 
-function builtinPathChestHtml(node, off) {
-    const text = node.state === 'ready' ? '可開啟' : node.state === 'opened' ? '已開啟' : '複習寶箱';
-    return '<div class="bp-row bp-chest-row">' +
-        '<div class="bp-unit" style="--bp-ox:' + off + 'px">' +
-        '<button type="button" class="bp-chest ' + node.state + '" data-bp-chest="' + node.to + '" onclick="openBuiltinPathChest(' + node.to + ')" aria-label="複習寶箱，' + text + '">' +
-        '<span class="bp-chest-shadow"></span>' + builtinPathChestSvg() +
-        (node.state === 'opened' ? builtinPathCheckBadgeSvg() : '') +
-        '</button>' +
-        '<div class="bp-label ' + node.state + '">' + text + '</div>' +
-        '</div>' +
-        '</div>';
-}
-
 function builtinPathTrophyHtml(prog, node, off) {
     const tag = builtinPathLevelTag(prog.meta);
     const unlocked = node.state === 'ready';
-    return '<div class="bp-row bp-trophy-row">' +
+    const showReview = !!prog.allComplete;
+    const showBubble = showReview && pathDecisionOf(builtinPathMetaKeyForLevel(prog.meta)) !== 'ended' && !prog.studyLockedToday;
+    const bubble = showBubble ? '<div class="bp-bubble">每日複習</div>' : '';
+    return '<div class="bp-row bp-trophy-row' + (showReview ? ' current-row' : '') + '">' +
         '<div class="bp-unit" style="--bp-ox:' + off + 'px">' +
+        '<div class="bp-shell">' +
+        bubble +
         '<button type="button" class="bp-node mastered bp-trophy-node" onclick="openBuiltinPathTrophy()" aria-label="完成 ' + escapeHtml(prog.meta.name) + ' 獎章，' + (unlocked ? '已達成' : '尚未達成') + '">' +
         builtinPathShapeSvg() + builtinPathTrophyIcon() +
         (unlocked ? '' : '<span class="bp-lock-badge">' + builtinPathLockBadgeSvg() + '</span>') +
         '</button>' +
+        '</div>' +
         '<div class="bp-label ' + (unlocked ? 'ready' : 'locked') + '">完成 ' + escapeHtml(tag || 'LV') + '</div>' +
         '</div>' +
         '</div>';
@@ -1227,14 +1201,8 @@ function builtinPathNodesHtml(prog) {
         nodes.push({ type: 'unit', unitNo: unitNo, state: unit.state, waiting: !!unit.waiting, ring: unit.ring || null, stagesDone: unit.stagesDone || 0 });
         const phrase = phraseByAfter.get(unitNo);
         if (phrase) nodes.push({ type: 'phrase', phraseNo: phrase.phraseNo, state: phrase.state, waiting: !!phrase.waiting, ring: phrase.ring || null, stagesDone: phrase.stagesDone || 0 });
-        if (unitNo % 4 === 0 && unitNo < prog.unitCount) {
-            const prevComplete = prog.units.slice(unitNo - 4, unitNo).every(unit => unit.complete);
-            const opened = builtinPathChestOpened(prog.meta.level, unitNo);
-            nodes.push({ type: 'chest', to: unitNo, state: opened ? 'opened' : (prevComplete ? 'ready' : 'locked') });
-        }
     }
     nodes.push({ type: 'trophy', state: prog.allComplete ? 'ready' : 'locked' });
-    if (prog.allComplete) nodes.push({ type: 'finalReview' });
 
     let html = '';
     for (let i = 0; i < nodes.length; i++) {
@@ -1242,7 +1210,6 @@ function builtinPathNodesHtml(prog) {
         const node = nodes[i];
         if (node.type === 'unit') html += builtinPathUnitHtml(node, off);
         else if (node.type === 'phrase') html += builtinPathPhraseHtml(node, off);
-        else if (node.type === 'chest') html += builtinPathChestHtml(node, off);
         else if (node.type === 'finalReview') html += builtinPathFinalReviewHtml(prog, off);
         else html += builtinPathTrophyHtml(prog, node, off);
     }
@@ -1261,17 +1228,6 @@ function renderBuiltinPathPage(meta, container, keepScroll) {
 
     container.innerHTML = `
         <div class="bp-page">
-            <div class="bp-hud">
-                <div class="bp-hud-top">
-                    <span class="bp-hud-kicker">學習進度</span>
-                    <span class="bp-hud-text">已掌握 <b>${prog.learnedItems.toLocaleString()}</b> / ${prog.totalItems.toLocaleString()} 字與片語</span>
-                </div>
-                <div class="bp-bar"><i style="width:${percent}%"></i></div>
-                <div class="bp-hud-bottom">
-                    <span>已完成 <b>${prog.pathCompleted}</b> / ${prog.pathUnitCount} 個單元</span>
-                    <span>${prog.percent}%</span>
-                </div>
-            </div>
             <div class="bp-scroll">
                 <section class="bp-banner">
                     <div class="bp-banner-top">
@@ -1279,10 +1235,15 @@ function renderBuiltinPathPage(meta, container, keepScroll) {
                         <span class="bp-chip">${escapeHtml(tag || meta.name)}</span>
                     </div>
                     <h2>${escapeHtml(meta.name)}</h2>
-                    <p>${(meta.wordCount || 0).toLocaleString()} 個字${prog.totalPhrases ? ' ＋ ' + prog.totalPhrases + ' 個片語' : ''} · ${prog.pathUnitCount} 個單元 · 每單元 ${BUILTIN_VOCAB_UNIT_SIZE} 字</p>
+                    <div class="bp-card-progress">
+                        <div class="bp-sp-row"><span>已掌握</span><b>${prog.learnedItems.toLocaleString()} / ${prog.totalItems.toLocaleString()} 字與片語（${prog.percent}%）</b></div>
+                        <div class="bp-bar"><i style="width:${percent}%"></i></div>
+                        <div class="bp-card-meta"><span>已完成 <b>${prog.pathCompleted}</b> / ${prog.pathUnitCount} 個單元</span></div>
+                    </div>
                     ${builtinPathDaysSelectHtml(pathKey)}
-                    ${pathStageNoteHtml(prog.stageDays, prog.allComplete, pathDecisionOf(pathKey) === 'ended')}
-                    <button type="button" class="bp-banner-btn" onclick="builtinPathViewBank()">查看單字表</button>
+                    <div class="bp-banner-actions">
+                        <button type="button" class="bp-banner-btn" onclick="openBuiltinBrowserModeSettings()">學習模式</button>
+                    </div>
                 </section>
                 <div class="bp-path">${builtinPathNodesHtml(prog)}</div>
                 ${nextMeta ? builtinPathNextCardHtml(nextMeta, prog.allComplete) : ''}
@@ -1568,10 +1529,10 @@ function openBuiltinPathFinalReview() {
     let cta = '';
     if (ended) {
         cta = '<button type="button" class="bp-cta primary" onclick="builtinPathContinuePath()">繼續路徑</button>';
+    } else if (studyLocked) {
+        cta = '<button type="button" class="bp-cta primary disabled" disabled>今天已學習，明天再來</button>';
     } else if (dueCount > 0) {
-        cta = studyLocked
-            ? '<button type="button" class="bp-cta primary disabled" disabled>今天已學習，明天再來</button>'
-            : `<button type="button" class="bp-cta primary" onclick="builtinPathStartFinalReview()">開始複習（${dueCount} 字）</button>`;
+        cta = `<button type="button" class="bp-cta primary" onclick="builtinPathStartFinalReview()">開始複習（${dueCount} 字）</button>`;
     } else {
         cta = '<button type="button" class="bp-cta primary" onclick="builtinPathFinalReviewNoWords()">今天沒單字</button>';
     }
@@ -1615,9 +1576,11 @@ function builtinPathContinuePath() {
 }
 
 function builtinPathFinalReviewNoWords() {
+    const meta = getBuiltinBrowserMeta(builtinBrowserState.level);
+    if (meta) builtinPathMarkStudied(builtinPathMetaKeyForLevel(meta));
     closeBuiltinPathSheet();
     refreshBuiltinPathView();
-    showBuiltinPathToast('今天沒有到期的單字');
+    showBuiltinPathToast('今天沒有到期的單字，已記下今天的複習');
 }
 
 async function builtinPathStartFinalReview() {
@@ -1644,102 +1607,75 @@ async function builtinPathStartFinalReview() {
             const el = document.getElementById(id);
             if (el) document.body.appendChild(el);
         });
-        builtinPathMarkStudied(pathKey);
         launchVocabSession({ id: null, isPractice: true, type: 'practice', vocabBankId: bankUnitId, customWords: dueWords, pathUnit: true });
-        watchBuiltinPathSession(function () { /* 複習單元不記進度，只要重新整理畫面 */ });
+        watchBuiltinPathSession(function (completed) {
+            if (completed) builtinPathMarkStudied(pathKey);
+        });
     } catch (err) {
         alert('讀取複習單字失敗：' + (err && err.message ? err.message : err));
     }
-}
-
-function openBuiltinPathChest(to) {
-    const meta = getBuiltinBrowserMeta(builtinBrowserState.level);
-    if (!meta) return;
-    const prog = getBuiltinPathProgress(meta);
-    const from = to - 3;
-    if (from < 1) return;
-    const prevComplete = prog.units.slice(from - 1, to).every(unit => unit.complete);
-    const opened = builtinPathChestOpened(meta.level, to);
-    const state = opened ? 'opened' : (prevComplete ? 'ready' : 'locked');
-    const totalWords = (to - from + 1) * BUILTIN_VOCAB_UNIT_SIZE;
-    let status, chip, desc, ctaLabel, ctaClass, disabled = false;
-    if (state === 'ready') {
-        status = '可開啟'; chip = 'soft';
-        desc = '這四個單元的字都學過了，打開寶箱吧！<b>+20 經驗值</b>。';
-        ctaLabel = '開啟寶箱'; ctaClass = 'primary';
-    } else if (state === 'opened') {
-        status = '已開啟'; chip = 'muted';
-        desc = '這個寶箱已經打開了，<b>+20 經驗值</b>已入袋。';
-        ctaLabel = '已領取獎勵'; ctaClass = 'muted disabled'; disabled = true;
-    } else {
-        status = '尚未解鎖'; chip = 'muted';
-        desc = `完成第 ${from}–${to} 單元的字後解鎖寶箱，裡面有 <b>+20 經驗值</b>。`;
-        ctaLabel = `完成第 ${to} 單元後解鎖`; ctaClass = 'muted disabled'; disabled = true;
-    }
-    showBuiltinPathSheet(`
-        <div class="bp-sheet-head">
-            <div class="bp-sheet-icon bp-chest-orb ${state}">${builtinPathChestSvg()}</div>
-            <div class="bp-sheet-info">
-                <span class="bp-chip ${chip}">${status}</span>
-                <h3>複習寶箱</h3>
-                <p>第 ${from}–${to} 單元 · ${totalWords} 個字</p>
-            </div>
-        </div>
-        <div class="bp-desc${state === 'locked' ? ' locked' : ''}">${desc}</div>
-        <button type="button" class="bp-cta ${ctaClass}" ${disabled ? 'disabled' : ''} onclick="builtinPathOpenChest(${to})">${ctaLabel}</button>
-    `);
 }
 
 function openBuiltinPathTrophy() {
     const meta = getBuiltinBrowserMeta(builtinBrowserState.level);
     if (!meta) return;
     const prog = getBuiltinPathProgress(meta);
-    const remaining = Math.max(0, prog.pathUnitCount - prog.pathCompleted);
-    const pct = prog.pathUnitCount ? Math.round(prog.pathCompleted / prog.pathUnitCount * 100) : 0;
     const tag = builtinPathLevelTag(meta);
-    const desc = prog.allComplete
-        ? `太棒了！${escapeHtml(meta.name)} 的 ${prog.pathUnitCount} 個單元都完成了，這座獎章是你的。`
-        : `還差 <b>${remaining} 個單元</b>。把 ${escapeHtml(meta.name)} 全部 ${prog.totalItems.toLocaleString()} 個字與片語走完，就能拿到這座獎章。`;
+    if (!prog.allComplete) {
+        const remaining = Math.max(0, prog.pathUnitCount - prog.pathCompleted);
+        const pct = prog.pathUnitCount ? Math.round(prog.pathCompleted / prog.pathUnitCount * 100) : 0;
+        const desc = `還差 <b>${remaining} 個單元</b>。把 ${escapeHtml(meta.name)} 全部 ${prog.totalItems.toLocaleString()} 個字與片語走完，就能拿到這座獎章。`;
+        showBuiltinPathSheet(`
+            <div class="bp-sheet-head">
+                <div class="bp-sheet-icon bp-trophy-orb">${builtinPathTrophyIcon()}</div>
+                <div class="bp-sheet-info">
+                    <span class="bp-chip muted">尚未達成</span>
+                    <h3>完成 ${escapeHtml(tag || meta.name)} 獎章</h3>
+                    <p>完成全部 ${prog.unitCount} 個單元即可獲得</p>
+                </div>
+            </div>
+            <div class="bp-sheet-progress">
+                <div class="bp-sp-row"><span>已完成單元</span><b>${prog.pathCompleted} / ${prog.pathUnitCount}</b></div>
+                <div class="bp-sp-bar"><i style="width:${pct}%"></i></div>
+            </div>
+            <div class="bp-desc">${desc}</div>
+            <button type="button" class="bp-cta muted disabled" disabled>還差 ${remaining} 個單元</button>
+        `);
+        return;
+    }
+    // 全部單元完成後，複習單元併在這最後一個關卡（完成獎章）裡
+    const pathKey = builtinPathMetaKeyForLevel(meta);
+    const ended = pathDecisionOf(pathKey) === 'ended';
+    const studyLocked = !!prog.studyLockedToday;
+    const dueCount = pathDueReviewIds(builtinPathWordIdSet(meta)).length;
+    let cta = '';
+    if (ended) {
+        cta = '<button type="button" class="bp-cta primary" onclick="builtinPathContinuePath()">繼續路徑</button>';
+    } else if (studyLocked) {
+        cta = '<button type="button" class="bp-cta primary disabled" disabled>今天已學習，明天再來</button>';
+    } else if (dueCount > 0) {
+        cta = `<button type="button" class="bp-cta primary" onclick="builtinPathStartFinalReview()">開始複習（${dueCount} 字）</button>`;
+    } else {
+        cta = '<button type="button" class="bp-cta primary" onclick="builtinPathFinalReviewNoWords()">今天沒單字</button>';
+    }
+    const endBtn = ended ? '' : '<button type="button" class="bp-cta ghost" onclick="builtinPathEndPath()">結束路徑</button>';
     showBuiltinPathSheet(`
         <div class="bp-sheet-head">
             <div class="bp-sheet-icon bp-trophy-orb">${builtinPathTrophyIcon()}</div>
             <div class="bp-sheet-info">
-                <span class="bp-chip ${prog.allComplete ? 'strong' : 'muted'}">${prog.allComplete ? '已達成' : '尚未達成'}</span>
+                <span class="bp-chip ${ended ? 'muted' : 'strong'}">${ended ? '已結束' : '複習單元'}</span>
                 <h3>完成 ${escapeHtml(tag || meta.name)} 獎章</h3>
-                <p>完成全部 ${prog.unitCount} 個單元即可獲得</p>
+                <p>${escapeHtml(meta.name)} · 全部 ${prog.pathUnitCount} 個單元完成</p>
             </div>
         </div>
-        <div class="bp-sheet-progress">
-            <div class="bp-sp-row"><span>已完成單元</span><b>${prog.pathCompleted} / ${prog.pathUnitCount}</b></div>
-            <div class="bp-sp-bar"><i style="width:${pct}%"></i></div>
+        <div class="bp-stat-grid">
+            <div class="bp-stat"><span>今日到期</span><b>${dueCount}</b></div>
+            <div class="bp-stat"><span>已學字與片語</span><b>${prog.learnedItems.toLocaleString()}</b></div>
+            <div class="bp-stat"><span>複習天數</span><b>不限</b></div>
         </div>
-        <div class="bp-desc">${desc}</div>
-        <button type="button" class="bp-cta muted disabled" disabled>${prog.allComplete ? '已完成全部單元' : `還差 ${remaining} 個單元`}</button>
+        ${cta}
+        ${endBtn}
     `);
-}
-
-function builtinPathOpenChest(to) {
-    const meta = getBuiltinBrowserMeta(builtinBrowserState.level);
-    if (!meta) return;
-    const prog = getBuiltinPathProgress(meta);
-    const from = to - 3;
-    const prevComplete = from >= 1 && prog.units.slice(from - 1, to).every(unit => unit.complete);
-    if (!prevComplete || builtinPathChestOpened(meta.level, to)) return;
-    setBuiltinPathChestOpened(meta.level, to);
-    const btn = document.querySelector('#builtin-browser-body .bp-chest[data-bp-chest="' + to + '"]');
-    if (btn) {
-        btn.classList.remove('ready');
-        btn.classList.add('opened');
-        btn.setAttribute('aria-label', '複習寶箱，已開啟');
-        btn.insertAdjacentHTML('beforeend', builtinPathCheckBadgeSvg());
-        const label = btn.parentElement.querySelector('.bp-label');
-        if (label) {
-            label.textContent = '已開啟';
-            label.className = 'bp-label opened';
-        }
-    }
-    closeBuiltinPathSheet();
-    setTimeout(function () { showBuiltinPathToast('寶箱開啟！獲得 +20 經驗值'); }, 180);
 }
 
 function builtinPathNextCard(level, unlocked) {
@@ -1801,6 +1737,7 @@ async function builtinPathRunStage(meta, kind, no, unitId, bankUnitId) {
     const prog = getBuiltinPathProgress(meta);
     const item = kind === 'p' ? (prog.phraseUnits || [])[no - 1] : prog.units[no - 1];
     if (!item) return;
+    const beforeStages = item.stagesDone || 0;
     if (item.state === 'locked') {
         closeBuiltinPathSheet();
         showBuiltinPathToast('尚未解鎖');
@@ -1849,16 +1786,20 @@ async function builtinPathRunStage(meta, kind, no, unitId, bankUnitId) {
             if (el) document.body.appendChild(el);
         });
         builtinPathMarkStarted(pathKey, key);
-        builtinPathMarkStudied(pathKey);
         launchVocabSession({ id: null, isPractice: true, type: 'practice', vocabBankId: bankUnitId, customWords: words, pathUnit: true });
-        watchBuiltinPathSession(function () {
+        watchBuiltinPathSession(function (completed) {
             if (!isReviewStage) {
                 // 第 1 關：單元單字全部學會後，getBuiltinPathProgress 會自動記成第 1 關
-                getBuiltinPathProgress(meta);
-            } else if (pathAnyReviewedToday(words)) {
                 const after = getBuiltinPathProgress(meta);
                 const cur = kind === 'p' ? (after.phraseUnits || [])[no - 1] : after.units[no - 1];
-                if (cur && cur.stagesDone < after.stageDays) builtinPathAdvanceStage(pathKey, key);
+                if (cur && cur.stagesDone > beforeStages) builtinPathMarkStudied(pathKey);
+            } else if (completed && pathAnyReviewedToday(words)) {
+                const after = getBuiltinPathProgress(meta);
+                const cur = kind === 'p' ? (after.phraseUnits || [])[no - 1] : after.units[no - 1];
+                if (cur && cur.stagesDone < after.stageDays) {
+                    builtinPathAdvanceStage(pathKey, key);
+                    builtinPathMarkStudied(pathKey);
+                }
             }
         });
     } catch (err) {
@@ -1917,8 +1858,9 @@ function watchBuiltinPathSession(onClosed) {
         if (!sawOpen) return;
         clearInterval(builtinPathSessionWatch);
         builtinPathSessionWatch = null;
+        const completed = (typeof isPathSessionCompleted === 'function') ? !!isPathSessionCompleted() : false;
         if (typeof onClosed === 'function') {
-            try { onClosed(); } catch (e) { /* 進度記錄失敗不影響畫面 */ }
+            try { onClosed(completed); } catch (e) { /* 進度記錄失敗不影響畫面 */ }
         }
         refreshBuiltinPathView();
     }, 500);
@@ -2502,7 +2444,7 @@ function builtinMixedNewNodeHtml(node, off) {
     return '<div class="bp-row' + (waiting ? '' : ' current-row') + '">' +
         '<div class="bp-unit" style="--bp-ox:' + off + 'px">' +
         '<div class="bp-shell">' +
-        '<div class="bp-bubble' + (waiting ? ' waiting' : '') + '">' + (waiting ? waitLabel : '新增混成單元') + '</div>' +
+        (waiting ? '' : '<div class="bp-bubble">新增混成單元</div>') +
         '<button type="button" class="bp-node ' + state + '" onclick="openBuiltinMixedNewUnit()" aria-label="新增混成單元">' +
         builtinPathShapeSvg() + (waiting ? builtinPathLockIcon() : builtinMixedPlusIcon()) +
         '</button>' +
@@ -2525,7 +2467,14 @@ function renderBuiltinMixedPathPage(lang, container) {
     }
     const summary = builtinMixedPoolSummary(saved, pool);
     const subEl = document.getElementById('builtin-browser-sub');
-    if (subEl) subEl.textContent = `目前等級 ${pool.currentLabel} · 混合 ${pool.labels.join('、')}`;
+    if (subEl) {
+        const currentTag = builtinPathLevelTag(pool.currentMeta) || pool.currentLabel;
+        const poolTags = pool.levels.map(entry => builtinPathLevelTag(entry.meta) || entry.label);
+        const nums = poolTags.map(tag => { const m = /LV(\d+)/.exec(tag); return m ? parseInt(m[1], 10) : null; });
+        const contiguous = nums.length > 1 && nums.every(n => n !== null) && nums.every((n, i) => i === 0 || n === nums[i - 1] + 1);
+        const poolLabel = contiguous ? `LV${nums[0]}–LV${nums[nums.length - 1]}` : poolTags.join('、');
+        subEl.textContent = `目前等級 ${currentTag} · 混合 ${poolLabel}`;
+    }
     const percent = summary.percent;
     const pathState = builtinMixedUnitStateMap(key, saved);
     const stageDays = getBuiltinPathDays(pathState.pathKey);
@@ -2548,14 +2497,9 @@ function renderBuiltinMixedPathPage(lang, container) {
         nodesHtml += builtinMixedNewNodeHtml({ waiting: pathState.newWaiting, label: pathState.newLabel }, BUILTIN_PATH_OFFSETS[nodes.length % BUILTIN_PATH_OFFSETS.length]);
     }
     const poolNextMeta = pool.currentIndex < lang.levels.length - 1 ? lang.levels[pool.currentIndex + 1] : null;
-    const promoteNote = exhausted
-        ? '已升到最高等級，本輪單字卡也翻完了：新增單元變成複習單元，下面也有努力圖表。'
-        : (poolNextMeta
-            ? `當 ${escapeHtml(pool.levels[0].label)} 的單字卡跑完，會自動升級到 ${escapeHtml(poolNextMeta.pickLabel || poolNextMeta.name)}。`
-            : '已在最高等級，該等級字卡跑完後會變成複習單元。');
     const levelRowsHtml = summary.rows.map(row => `
         <div class="builtin-mixed-level-row">
-            <span class="builtin-mixed-level-name">${escapeHtml(row.entry.label)}</span>
+            <span class="builtin-mixed-level-name" title="${escapeHtml(row.entry.label)}">${escapeHtml(builtinPathLevelTag(row.entry.meta) || row.entry.label)}</span>
             <div class="builtin-mixed-level-bar"><i style="width:${row.percent}%"></i></div>
             <span class="builtin-mixed-level-pct">${row.seen} / ${row.total}（${row.percent}%）</span>
         </div>`).join('');
@@ -2563,17 +2507,6 @@ function renderBuiltinMixedPathPage(lang, container) {
 
     container.innerHTML = `
         <div class="bp-page">
-            <div class="bp-hud">
-                <div class="bp-hud-top">
-                    <span class="bp-hud-kicker">混成路徑</span>
-                    <span class="bp-hud-text">已建立 <b>${saved.units.length}</b> 個單元</span>
-                </div>
-                <div class="bp-bar"><i style="width:${percent}%"></i></div>
-                <div class="bp-hud-bottom">
-                    <span>目前已翻 <b>${summary.seenTotal}</b> / ${total} 張卡</span>
-                    <span>${percent}%</span>
-                </div>
-            </div>
             <div class="bp-scroll">
                 <section class="bp-banner">
                     <div class="bp-banner-top">
@@ -2585,14 +2518,19 @@ function renderBuiltinMixedPathPage(lang, container) {
                         <label for="builtin-mixed-current-level">目前等級</label>
                         <select id="builtin-mixed-current-level" onchange="changeBuiltinMixedCurrentLevel(this.value)">${levelOptions}</select>
                     </div>
-                    <p>讀取 ${escapeHtml(pool.labels.join('、'))}，共 ${total} 個字。${promoteNote}</p>
-                    <p>每個單元的單字不預先設定；打開新單元時先決定要收幾個不熟的字，再逐張翻卡選擇熟或不熟。</p>
+                    <div class="bp-card-progress">
+                        <div class="bp-sp-row"><span>已翻卡片</span><b>${summary.seenTotal} / ${total}（${percent}%）</b></div>
+                        <div class="bp-bar"><i style="width:${percent}%"></i></div>
+                        <div class="bp-card-meta"><span>已建立 <b>${saved.units.length}</b> 個單元</span></div>
+                    </div>
+                    <div class="builtin-mixed-levels" aria-label="各等級完成率">
+                        ${levelRowsHtml}
+                    </div>
                     ${builtinPathDaysSelectHtml(pathState.pathKey)}
-                    ${pathStageNoteHtml(stageDays, finished, ended)}
-                    <button type="button" class="bp-banner-btn" onclick="openBuiltinMixedEffort()">努力圖表</button>
-                </section>
-                <section class="builtin-mixed-levels" aria-label="各等級完成率">
-                    ${levelRowsHtml}
+                    <div class="bp-banner-actions">
+                        <button type="button" class="bp-banner-btn" onclick="openBuiltinBrowserModeSettings()">學習模式</button>
+                        <button type="button" class="bp-banner-btn" onclick="openBuiltinMixedEffort()">努力圖表</button>
+                    </div>
                 </section>
                 <div class="bp-path">${nodesHtml}</div>
             </div>
@@ -2689,11 +2627,23 @@ async function startBuiltinMixedUnit() {
     if (targetUnfamiliar > remaining) return alert(`目前剩餘 ${remaining} 張卡，不熟的字最多收 ${remaining} 個。`);
     closeBuiltinPathSheet();
     const showLoader = typeof showHourglassLoading === 'function' && typeof hideHourglassLoading === 'function';
-    if (showLoader) showHourglassLoading('正在準備混成卡片...', '正在讀取這個單元需要的字卡，請稍候');
+    const levels = [...new Set(levelEntries.map(item => item.level))];
+    const totalWords = levels.reduce((sum, level) => {
+        const meta = BUILTIN_VOCAB_LEVELS.find(item => item.level === level);
+        return sum + ((meta && meta.wordCount) || 0);
+    }, 0);
+    if (showLoader) showHourglassLoading('正在準備混成卡片...', '正在讀取這個單元需要的字卡，請稍候', totalWords > 0 ? { loaded: 0, total: totalWords } : null);
     const recordsByLevel = {};
     try {
-        const levels = [...new Set(levelEntries.map(item => item.level))];
-        const loaded = await Promise.all(levels.map(level => loadBuiltinMixedLevelRecords(level)));
+        let loadedWords = 0;
+        const loaded = await Promise.all(levels.map(async level => {
+            const records = await loadBuiltinMixedLevelRecords(level);
+            loadedWords += (records || []).length;
+            if (showLoader && totalWords > 0 && typeof setHourglassLoadingProgress === 'function') {
+                setHourglassLoadingProgress(Math.min(totalWords, loadedWords), totalWords);
+            }
+            return records;
+        }));
         levels.forEach((level, idx) => { recordsByLevel[level] = loaded[idx] || []; });
     } catch (error) {
         if (showLoader) hideHourglassLoading();
@@ -3050,6 +3000,7 @@ async function builtinMixedOpenStudy(no) {
     closeBuiltinPathSheet();
     try { await ensureBuiltinUnitLoaded(unit.id); } catch (e) { /* 讀取失敗時仍用現有資料 */ }
     const isReviewStage = progress.stagesDone >= 1;
+    const beforeStages = progress.stagesDone || 0;
     let words;
     if (!isReviewStage) {
         const dueWords = await pathLoadDueReviewWords(builtinMixedWordIdSet(lang.key, state));
@@ -3069,14 +3020,17 @@ async function builtinMixedOpenStudy(no) {
         if (el) document.body.appendChild(el);
     });
     builtinPathMarkStarted(pathKey, 'u' + no);
-    builtinPathMarkStudied(pathKey);
     launchVocabSession({ id: null, isPractice: true, type: 'practice', vocabBankId: unit.id, customWords: words, pathUnit: true });
-    watchBuiltinPathSession(function () {
+    watchBuiltinPathSession(function (completed) {
         if (!isReviewStage) {
-            builtinMixedUnitProgress(lang.key, entry);   // 全部學會後會自動記成第 1 關
-        } else if (pathAnyReviewedToday(words)) {
+            const cur = builtinMixedUnitProgress(lang.key, entry);   // 全部學會後會自動記成第 1 關
+            if (cur.stagesDone > beforeStages) builtinPathMarkStudied(pathKey);
+        } else if (completed && pathAnyReviewedToday(words)) {
             const cur = builtinMixedUnitProgress(lang.key, entry);
-            if (cur.stagesDone < cur.stageDays) builtinPathAdvanceStage(pathKey, 'u' + no);
+            if (cur.stagesDone < cur.stageDays) {
+                builtinPathAdvanceStage(pathKey, 'u' + no);
+                builtinPathMarkStudied(pathKey);
+            }
         }
     });
 }
@@ -3285,7 +3239,7 @@ function openBuiltinMixedFinalReview() {
     let cta = '';
     if (ended) {
         cta = '<button type="button" class="bp-cta primary" onclick="builtinMixedContinuePath()">繼續路徑</button>';
-    } else if (studyLocked && dueCount > 0) {
+    } else if (studyLocked) {
         cta = '<button type="button" class="bp-cta primary disabled" disabled>今天已學習，明天再來</button>';
     } else if (dueCount > 0) {
         cta = `<button type="button" class="bp-cta primary" onclick="builtinMixedStartFinalReview()">開始複習（${dueCount} 字）</button>`;
@@ -3315,9 +3269,11 @@ function openBuiltinMixedFinalReview() {
 }
 
 function builtinMixedFinalReviewNoWords() {
+    const lang = getBuiltinBrowserLang(builtinBrowserState.langKey);
+    if (lang) builtinPathMarkStudied(builtinPathMetaKeyForMixed(lang.key));
     closeBuiltinPathSheet();
     refreshBuiltinPathView();
-    showBuiltinPathToast('今天沒有到期的單字');
+    showBuiltinPathToast('今天沒有到期的單字，已記下今天的複習');
 }
 
 async function builtinMixedStartFinalReview() {
@@ -3341,9 +3297,10 @@ async function builtinMixedStartFinalReview() {
         const el = document.getElementById(id);
         if (el) document.body.appendChild(el);
     });
-    builtinPathMarkStudied(pathKey);
     launchVocabSession({ id: null, isPractice: true, type: 'practice', vocabBankId: bankUnitId, customWords: words, pathUnit: true });
-    watchBuiltinPathSession(function () { /* 複習單元不記進度 */ });
+    watchBuiltinPathSession(function (completed) {
+        if (completed) builtinPathMarkStudied(pathKey);
+    });
 }
 
 function closeBuiltinMixedSession() {
@@ -3563,7 +3520,7 @@ function customPathNewNodeHtml(waiting, waitLabel, off) {
         '<div class="bp-unit" style="--bp-ox:' + off + 'px">' +
         '<div class="bp-shell">' +
         (waiting ? '' : '<div class="bp-bubble">輸入或拍照抓單字</div>') +
-        '<button type="button" class="bp-node ' + state + '" onclick="openCustomPathNewUnit()" aria-label="新增單元">' +
+        '<button type="button" class="bp-node ' + state + '" onclick="openCustomPathNewNodeSheet()" aria-label="新增單元">' +
         builtinPathShapeSvg() + (waiting ? builtinPathLockIcon() : builtinMixedPlusIcon()) +
         '</button>' +
         '</div>' +
@@ -3609,25 +3566,16 @@ function renderCustomPathPage(group, container) {
         const node = stateMap.map[unit.id];
         if (node) nodesHtml += customPathUnitNodeHtml(node, BUILTIN_PATH_OFFSETS[index % BUILTIN_PATH_OFFSETS.length]);
     });
-    nodesHtml += customPathNewNodeHtml(stateMap.newWaiting, stateMap.newLabel, BUILTIN_PATH_OFFSETS[units.length % BUILTIN_PATH_OFFSETS.length]);
-    if (allDone) {
-        const finalWaiting = builtinPathStudyLockedToday(stateMap.pathKey) || ended;
-        nodesHtml += pathFinalReviewNodeHtml(finalWaiting, BUILTIN_PATH_OFFSETS[(units.length + 1) % BUILTIN_PATH_OFFSETS.length], 'openCustomPathFinalReview()');
+    // 複習單元併在最後一個關卡：未結業時是「新增單元」關卡，結業後同一個位置變成「複習單元」關卡
+    if (ended) {
+        const finalWaiting = builtinPathStudyLockedToday(stateMap.pathKey);
+        nodesHtml += pathFinalReviewNodeHtml(finalWaiting, BUILTIN_PATH_OFFSETS[units.length % BUILTIN_PATH_OFFSETS.length], 'openCustomPathFinalReview()');
+    } else {
+        nodesHtml += customPathNewNodeHtml(stateMap.newWaiting, stateMap.newLabel, BUILTIN_PATH_OFFSETS[units.length % BUILTIN_PATH_OFFSETS.length]);
     }
 
     container.innerHTML = `
         <div class="bp-page">
-            <div class="bp-hud">
-                <div class="bp-hud-top">
-                    <span class="bp-hud-kicker">自訂路徑</span>
-                    <span class="bp-hud-text">已掌握 <b>${learnedWords.toLocaleString()}</b> / ${totalWords.toLocaleString()} 個字</span>
-                </div>
-                <div class="bp-bar"><i style="width:${percent}%"></i></div>
-                <div class="bp-hud-bottom">
-                    <span>已完成 <b>${completedUnits}</b> / ${units.length} 個單元</span>
-                    <span>${percent}%</span>
-                </div>
-            </div>
             <div class="bp-scroll">
                 <section class="bp-banner">
                     <div class="bp-banner-top">
@@ -3635,10 +3583,15 @@ function renderCustomPathPage(group, container) {
                         <span class="bp-chip">${units.length} 個單元</span>
                     </div>
                     <h2>${escapeHtml(group.groupName || '自訂單字庫')}</h2>
-                    <p>${totalWords.toLocaleString()} 個字。新增單元時使用原本的輸入或拍照抓單字；每個單元完成後，明天（換日後）才能做下一個。</p>
+                    <div class="bp-card-progress">
+                        <div class="bp-sp-row"><span>已掌握</span><b>${learnedWords.toLocaleString()} / ${totalWords.toLocaleString()} 個字（${percent}%）</b></div>
+                        <div class="bp-bar"><i style="width:${percent}%"></i></div>
+                        <div class="bp-card-meta"><span>已完成 <b>${completedUnits}</b> / ${units.length} 個單元</span></div>
+                    </div>
                     ${builtinPathDaysSelectHtml(stateMap.pathKey)}
-                    ${pathStageNoteHtml(stageDays, allDone, ended)}
-                    <button type="button" class="bp-banner-btn" onclick="openCustomPathSettings()">學習模式設定</button>
+                    <div class="bp-banner-actions">
+                        <button type="button" class="bp-banner-btn" onclick="openBuiltinBrowserModeSettings()">學習模式</button>
+                    </div>
                 </section>
                 <div class="bp-path">${nodesHtml}</div>
             </div>
@@ -3780,6 +3733,49 @@ function openCustomPathNewUnit() {
     if (typeof applyVocabLayout === 'function') applyVocabLayout();
 }
 
+// 自訂路徑的「新增單元」關卡：可以新增單元，或在可以新增單元的日子選擇「結業」（同一個關卡變成複習單元）
+function openCustomPathNewNodeSheet() {
+    const group = customPathCurrentGroup();
+    if (!group) return;
+    const stateMap = customPathStateMap(group);
+    if (pathDecisionOf(stateMap.pathKey) === 'ended') { openCustomPathFinalReview(); return; }
+    const waiting = !!stateMap.newWaiting;
+    const units = customPathUnits(group);
+    if (waiting) {
+        showBuiltinPathSheet(`
+            <div class="bp-sheet-head">
+                <div class="bp-sheet-icon locked">${builtinPathLockIcon()}</div>
+                <div class="bp-sheet-info">
+                    <span class="bp-chip muted">尚未解鎖</span>
+                    <h3>新增單元</h3>
+                    <p>${escapeHtml(group.groupName || '自訂單字庫')} · ${escapeHtml(stateMap.newLabel || '明天解鎖')}</p>
+                </div>
+            </div>
+            <button type="button" class="bp-cta muted" onclick="closeBuiltinPathSheet()">關閉</button>
+            <button type="button" class="bp-cta ghost" onclick="customPathEndPath()">結業</button>
+        `);
+        return;
+    }
+    const nextName = customPathNextUnitName(group);
+    showBuiltinPathSheet(`
+        <div class="bp-sheet-head">
+            <div class="bp-sheet-icon current">${builtinMixedPlusIcon()}</div>
+            <div class="bp-sheet-info">
+                <span class="bp-chip strong">新增單元</span>
+                <h3>新增單元</h3>
+                <p>${escapeHtml(group.groupName || '自訂單字庫')} · ${units.length} 個單元</p>
+            </div>
+        </div>
+        <div class="bp-stat-grid">
+            <div class="bp-stat"><span>下一個單元</span><b style="font-size:.78rem;">${escapeHtml(nextName)}</b></div>
+            <div class="bp-stat"><span>目前單元</span><b>${units.length}</b></div>
+            <div class="bp-stat"><span>路徑字數</span><b>${customPathWordIdSet(group).size.toLocaleString()}</b></div>
+        </div>
+        <button type="button" class="bp-cta primary" onclick="openCustomPathNewUnit()">新增單元</button>
+        <button type="button" class="bp-cta ghost" onclick="customPathEndPath()">結業</button>
+    `);
+}
+
 function customPathEditUnit(index) {
     const group = customPathCurrentGroup();
     if (!group) return;
@@ -3824,30 +3820,25 @@ function customPathAllDone(group) {
 function openCustomPathFinalReview() {
     const group = customPathCurrentGroup();
     if (!group) return;
-    if (!customPathAllDone(group)) return;
     const pathKey = builtinPathMetaKeyForCustom(group.groupId);
-    const ended = pathDecisionOf(pathKey) === 'ended';
     const studyLocked = builtinPathStudyLockedToday(pathKey);
     const dueCount = pathDueReviewIds(customPathWordIdSet(group)).length;
     let cta = '';
-    if (ended) {
-        cta = '<button type="button" class="bp-cta primary" onclick="customPathContinuePath()">繼續路徑</button>';
+    if (studyLocked) {
+        cta = '<button type="button" class="bp-cta primary disabled" disabled>今天已學習，明天再來</button>';
     } else if (dueCount > 0) {
-        cta = studyLocked
-            ? '<button type="button" class="bp-cta primary disabled" disabled>今天已學習，明天再來</button>'
-            : `<button type="button" class="bp-cta primary" onclick="customPathStartFinalReview()">開始複習（${dueCount} 字）</button>`;
+        cta = `<button type="button" class="bp-cta primary" onclick="customPathStartFinalReview()">開始複習（${dueCount} 字）</button>`;
     } else {
         cta = '<button type="button" class="bp-cta primary" onclick="customPathFinalReviewNoWords()">今天沒單字</button>';
     }
-    const endBtn = ended ? '' : '<button type="button" class="bp-cta ghost" onclick="customPathEndPath()">結束路徑</button>';
     const totalWords = customPathWordIdSet(group).size;
     showBuiltinPathSheet(`
         <div class="bp-sheet-head">
-            <div class="bp-sheet-icon ${ended ? 'locked' : 'current'}">${ended ? builtinPathLockIcon() : builtinPathStarIcon()}</div>
+            <div class="bp-sheet-icon current">${builtinPathStarIcon()}</div>
             <div class="bp-sheet-info">
-                <span class="bp-chip ${ended ? 'muted' : 'strong'}">${ended ? '已結束' : '複習單元'}</span>
+                <span class="bp-chip strong">複習單元</span>
                 <h3>複習單元</h3>
-                <p>${escapeHtml(group.groupName || '自訂單字庫')} · ${ended ? '路徑已結束，可按繼續路徑再複習' : '依 FSRS 每日複習到期的單字'}</p>
+                <p>${escapeHtml(group.groupName || '自訂單字庫')} · 依 FSRS 每日複習到期的單字</p>
             </div>
         </div>
         <div class="bp-stat-grid">
@@ -3855,9 +3846,8 @@ function openCustomPathFinalReview() {
             <div class="bp-stat"><span>已學單字</span><b>${totalWords}</b></div>
             <div class="bp-stat"><span>複習天數</span><b>不限</b></div>
         </div>
-        <p class="bp-desc">複習單元沒有環，也沒有完成的一天：每天打開複習這條路徑當天到期的單字；今天沒有到期的單字時按「今天沒單字」即可。也可以選擇結束這條路徑，之後還能在這裡按「繼續路徑」。</p>
         ${cta}
-        ${endBtn}
+        <button type="button" class="bp-cta ghost" onclick="customPathContinuePath()">變回新增單元</button>
     `);
 }
 
@@ -3867,7 +3857,7 @@ function customPathEndPath() {
     pathSetDecision(builtinPathMetaKeyForCustom(group.groupId), 'ended');
     closeBuiltinPathSheet();
     refreshBuiltinPathView();
-    showBuiltinPathToast('已結束這條路徑');
+    showBuiltinPathToast('已結業，新增單元變成複習單元');
 }
 
 function customPathContinuePath() {
@@ -3876,19 +3866,20 @@ function customPathContinuePath() {
     pathSetDecision(builtinPathMetaKeyForCustom(group.groupId), 'continue');
     closeBuiltinPathSheet();
     refreshBuiltinPathView();
-    showBuiltinPathToast('繼續這條路徑');
+    showBuiltinPathToast('已變回新增單元');
 }
 
 function customPathFinalReviewNoWords() {
+    const group = customPathCurrentGroup();
+    if (group) builtinPathMarkStudied(builtinPathMetaKeyForCustom(group.groupId));
     closeBuiltinPathSheet();
     refreshBuiltinPathView();
-    showBuiltinPathToast('今天沒有到期的單字');
+    showBuiltinPathToast('今天沒有到期的單字，已記下今天的複習');
 }
 
 async function customPathStartFinalReview() {
     const group = customPathCurrentGroup();
     if (!group) return;
-    if (!customPathAllDone(group)) return;
     const pathKey = builtinPathMetaKeyForCustom(group.groupId);
     if (builtinPathStudyLockedToday(pathKey)) {
         closeBuiltinPathSheet();
@@ -3905,9 +3896,10 @@ async function customPathStartFinalReview() {
         const el = document.getElementById(id);
         if (el) document.body.appendChild(el);
     });
-    builtinPathMarkStudied(pathKey);
     launchVocabSession({ id: null, isPractice: true, type: 'practice', vocabBankId: bankUnitId, customWords: words, pathUnit: true });
-    watchBuiltinPathSession(function () { /* 複習單元不記進度 */ });
+    watchBuiltinPathSession(function (completed) {
+        if (completed) builtinPathMarkStudied(pathKey);
+    });
 }
 
 // 已完成的單元可以「再練一次」：複習這個單元的單字，不改動路徑關卡進度
@@ -3938,6 +3930,7 @@ async function startCustomPathUnit(index) {
     if (!node) return;
     const pathKey = stateMap.pathKey;
     const prog = node.progress;
+    const beforeStages = prog.stagesDone || 0;
     if (prog.complete) { closeBuiltinPathSheet(); return; }
     if (node.state === 'locked') { closeBuiltinPathSheet(); showBuiltinPathToast('尚未解鎖'); return; }
     if (node.waiting || builtinPathStudyLockedToday(pathKey)) {
@@ -3967,14 +3960,17 @@ async function startCustomPathUnit(index) {
         if (el) document.body.appendChild(el);
     });
     builtinPathMarkStarted(pathKey, unit.id);
-    builtinPathMarkStudied(pathKey);
     launchVocabSession({ id: null, isPractice: true, type: 'practice', vocabBankId: unit.id, customWords: words, pathUnit: true });
-    watchBuiltinPathSession(function () {
+    watchBuiltinPathSession(function (completed) {
         if (!isReviewStage) {
-            customPathStateMap(group);   // 全部學會後會自動記成第 1 關
-        } else if (pathAnyReviewedToday(words)) {
             const cur = customPathStateMap(group).map[unit.id];
-            if (cur && cur.progress && cur.progress.stagesDone < cur.progress.stageDays) builtinPathAdvanceStage(pathKey, unit.id);
+            if (cur && cur.progress && cur.progress.stagesDone > beforeStages) builtinPathMarkStudied(pathKey);
+        } else if (completed && pathAnyReviewedToday(words)) {
+            const cur = customPathStateMap(group).map[unit.id];
+            if (cur && cur.progress && cur.progress.stagesDone < cur.progress.stageDays) {
+                builtinPathAdvanceStage(pathKey, unit.id);
+                builtinPathMarkStudied(pathKey);
+            }
         }
     });
 }

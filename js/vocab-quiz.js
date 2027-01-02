@@ -333,10 +333,12 @@ function startQuizSession(task) {
     }
 
     const bank = getVocabWordbankForTask(task);
+    if (typeof resetPathSessionCompleted === 'function') resetPathSessionCompleted();
     activeQuizSession = {
         taskId: task.id,
         practice: !!task.isPractice,
         noFsrs: !!task.noFsrs,
+        pathUnit: !!task.pathUnit,
         autoFlip: settings.autoFlip,
         autoPlay: settings.autoPlay,
         readingFirst: settings.readingFirst,
@@ -369,6 +371,7 @@ function finishQuizSession() {
     const session = activeQuizSession;
     activeQuizSession = null;
     if (!session) return;
+    if (session.pathUnit && typeof markPathSessionCompleted === 'function') markPathSessionCompleted();
 
     // 從單字庫直接開始的練習：沒有對應計畫，顯示結算畫面
     if (session.practice) {

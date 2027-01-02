@@ -355,11 +355,33 @@ function initCrtHourglass(canvas) {
     botOrder.forEach((d, i) => { d.order = i; });
 
     // 先畫好「沙（亮、含光暈）」「玻璃框（柔光）」「暗點」貼圖，每一幀直接貼，不用每幀重算 shadowBlur
-    let sprites = null, inkNow = '';
-    function buildSprites() {
-        const ink = (getComputedStyle(canvas).getPropertyValue('--primary-ink') || '').trim() || '#a6d4ff';
-        if (sprites && ink === inkNow) return;
-        inkNow = ink;
+    // 貼圖色跟著目前主題／配色／自訂重點色（--crt-ink、--crt-dim），切換時只重建貼圖，不動動畫進度。
+    let sprites = null, spriteKey = '', spriteLight = false;
+
+    function resolveColorVar(name, fallback) {
+        const probe = document.createElement('span');
+        probe.style.cssText = 'position:absolute;left:-9999px;top:-9999px;width:0;height:0;overflow:hidden;visibility:hidden;pointer-events:none;color:var(' + name + ');';
+        (canvas.parentElement || document.body).appendChild(probe);
+        const color = getComputedStyle(probe).color;
+        probe.remove();
+        return (color && color !== 'transparent' && color !== 'rgba(0, 0, 0, 0)') ? color : fallback;
+    }
+
+    function themeSignature() {
+        const cs = getComputedStyle(document.body);
+        const light = document.body.classList.contains('light-theme') ? 'l' : 'd';
+        const pal = document.body.dataset.palette || '';
+        return light + '|' + pal + '|' + cs.getPropertyValue('--primary').trim() + '|' + cs.getPropertyValue('--primary-ink').trim() + '|' + cs.getPropertyValue('--crt-bg').trim();
+    }
+
+    function buildSprites(force) {
+        const key = themeSignature();
+        if (!force && sprites && key === spriteKey) return;
+        spriteKey = key;
+        const light = document.body.classList.contains('light-theme');
+        spriteLight = light;
+        const ink = resolveColorVar('--crt-ink', light ? '#3d6a65' : '#a9cdc7');
+        const dim = resolveColorVar('--crt-dim', light ? '#c7d4d0' : '#16283a');
         const mk = (fill, blur, scale) => {
             const s = document.createElement('canvas');
             s.width = Math.round(SPR * dpr);
@@ -375,14 +397,17 @@ function initCrtHourglass(canvas) {
             return s;
         };
         sprites = {
-            sand: mk(ink, 7),
-            glass: mk(ink, 3),
-            dim: mk('#16283a', 0, 0.85)
+            sand: mk(ink, light ? 4 : 7),
+            glass: mk(ink, light ? 1.5 : 3),
+            dim: mk(dim, 0, 0.85)
         };
     }
 
+    document.addEventListener('appearancechange', function () { buildSprites(true); });
+
     let p = 0, dir = 1, flips = 0, phase = 'drain', phaseT = 0, rot = 0;
     let last = performance.now();
+    let frameCount = 0;
     const DRAIN_S = 3.0, HOLD_S = 0.5, FLIP_S = 0.95;
 
     let wasVisible = false;
@@ -394,6 +419,7 @@ function initCrtHourglass(canvas) {
             return;
         }
         if (!wasVisible) { wasVisible = true; buildSprites(); }   // 每次打開先抓目前的主題色
+        if (++frameCount % 45 === 0) buildSprites();              // 保險：主題／配色改變時自動重抓
         const dt = Math.min(0.05, (now - last) / 1000);
         last = now;
 
@@ -437,18 +463,19 @@ function initCrtHourglass(canvas) {
 
             if (sand) {
                 // 沙：亮、微微呼吸
-                ctx.globalAlpha = animOn ? (0.72 + 0.28 * wave) : 0.95;
+                ctx.globalAlpha = animOn ? (spriteLight ? (0.82 + 0.18 * wave) : (0.72 + 0.28 * wave)) : 0.95;
                 ctx.drawImage(sprites.sand, d.x - SPR / 2, d.y - SPR / 2, SPR, SPR);
             } else if (d.kind === 'frame') {
                 // 玻璃框：柔光；漏沙時頸部再亮一點
                 const neck = (d.r === HALF && d.c === HALF && flowing) ? 0.25 : 0;
-                ctx.globalAlpha = Math.min(1, (animOn ? (0.38 + 0.2 * wave) : 0.55) + neck);
+                const base = animOn ? ((spriteLight ? 0.28 : 0.38) + (spriteLight ? 0.16 : 0.2) * wave) : (spriteLight ? 0.44 : 0.55);
+                ctx.globalAlpha = Math.min(1, base + neck);
                 ctx.drawImage(sprites.glass, d.x - SPR / 2, d.y - SPR / 2, SPR, SPR);
             } else if (d.kind === 'top' || d.kind === 'bottom') {
-                ctx.globalAlpha = 0.12;   // 空著的玻璃球內部
+                ctx.globalAlpha = spriteLight ? 0.2 : 0.12;   // 空著的玻璃球內部
                 ctx.drawImage(sprites.dim, d.x - SPR / 2, d.y - SPR / 2, SPR, SPR);
             } else {
-                ctx.globalAlpha = 0.06;   // 沙漏外面的點陣底紋
+                ctx.globalAlpha = spriteLight ? 0.09 : 0.06;   // 沙漏外面的點陣底紋
                 ctx.drawImage(sprites.dim, d.x - SPR / 2, d.y - SPR / 2, SPR, SPR);
             }
         }
@@ -463,15 +490,60 @@ initCrtHourglass(document.getElementById('crt-loader-canvas'));
 // ------------------------------------------
 // 共用沙漏載入遮罩：AI 辨識與讀取內建單字庫共用同一個 CRT 沙漏動畫
 // ------------------------------------------
-function showHourglassLoading(title, subtitle) {
+// 載入條：不確定進度時是流動的斜紋；知道總數時（例如讀取內建單字庫）改成真的進度條，
+// 已讀取的單字數愈多就填得愈滿，下面也會顯示「已讀取 X / Y 個單字」。
+function clearHourglassLoadingProgress() {
+    const bar = document.getElementById('vocab-loading-bar') || document.querySelector('#vocab-scan-loading .loading-stripes');
+    const fill = document.getElementById('vocab-loading-fill') || (bar ? bar.querySelector('i') : null);
+    const text = document.getElementById('vocab-loading-progress');
+    if (bar) {
+        bar.classList.remove('determinate');
+        bar.removeAttribute('aria-valuenow');
+    }
+    if (fill) fill.style.width = '';
+    if (text) { text.hidden = true; text.textContent = ''; }
+}
+
+function setHourglassLoadingProgress(loaded, total) {
+    const bar = document.getElementById('vocab-loading-bar') || document.querySelector('#vocab-scan-loading .loading-stripes');
+    const fill = document.getElementById('vocab-loading-fill') || (bar ? bar.querySelector('i') : null);
+    const text = document.getElementById('vocab-loading-progress');
+    const tot = Math.max(0, Math.round(Number(total) || 0));
+    if (!bar || !fill || tot <= 0) return;
+    const cur = Math.max(0, Math.min(tot, Math.round(Number(loaded) || 0)));
+    const pct = Math.max(0, Math.min(100, Math.floor(cur / tot * 100)));
+    bar.classList.add('determinate');
+    fill.style.width = pct + '%';
+    bar.setAttribute('aria-valuenow', String(pct));
+    if (text) {
+        text.hidden = false;
+        text.textContent = `已讀取 ${cur.toLocaleString()} / ${tot.toLocaleString()} 個單字（${pct}%）`;
+    }
+}
+
+// 讓瀏覽器有機會重畫進度條，再繼續處理下一批單字
+function nextHourglassFrame() {
+    return new Promise(resolve => {
+        if (typeof requestAnimationFrame === 'function' && !document.hidden) {
+            requestAnimationFrame(() => resolve());
+        } else {
+            setTimeout(resolve, 0);
+        }
+    });
+}
+
+function showHourglassLoading(title, subtitle, progress) {
     const titleEl = document.getElementById('vocab-loading-title');
     const subtitleEl = document.getElementById('vocab-loading-subtitle');
     if (titleEl) titleEl.textContent = title || '';
     if (subtitleEl) subtitleEl.textContent = subtitle || '';
+    clearHourglassLoadingProgress();
+    if (progress && progress.total > 0) setHourglassLoadingProgress(progress.loaded || 0, progress.total);
     if (document.getElementById('vocab-scan-loading')) openModal('vocab-scan-loading');
 }
 
 function hideHourglassLoading() {
+    clearHourglassLoadingProgress();
     const overlay = document.getElementById('vocab-scan-loading');
     if (overlay) overlay.classList.remove('active', 'closing');
 }
@@ -629,10 +701,10 @@ function contrastWithWhite(hex) {
     return 1.05 / (relLuminance(hex) + 0.05);
 }
 
-// 按鈕上是白字：太亮的顏色會看不清楚，就逐步調暗到對比夠為止
+// 按鈕上是白字：太亮的顏色會看不清楚，就逐步調暗到對比至少 4.5:1
 function ensureReadableAccent(hex) {
     let [r, g, b] = hexToRgb(hex);
-    for (let i = 0; i < 30 && contrastWithWhite(rgbToHex(r, g, b)) < 4.2; i++) {
+    for (let i = 0; i < 30 && contrastWithWhite(rgbToHex(r, g, b)) < 4.5; i++) {
         r *= 0.93; g *= 0.93; b *= 0.93;
     }
     return rgbToHex(r, g, b);
@@ -683,6 +755,12 @@ function applyAccentColor() {
     }
     syncThemeColorMeta();
     applyToolButtonColors();
+    notifyAppearanceChanged();
+}
+
+// 主題、配色或重點色改變時通知需要重畫的元件（例如 CRT 沙漏）
+function notifyAppearanceChanged() {
+    try { document.dispatchEvent(new CustomEvent('appearancechange')); } catch (e) { /* 舊瀏覽器沒有 CustomEvent 時略過 */ }
 }
 
 function setAccentColor(hex) {

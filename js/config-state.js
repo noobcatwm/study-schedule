@@ -346,7 +346,7 @@ function storeRemoveItem(key) {
 function isStoreCompressedKey(key) {
     const k = String(key || '');
     if (k === 'gemini_prompt_presets') return true;
-    return /^(calendarTasks|fsrsCards|wordStats|wrongBook|builtinMixedPath|builtinPathMeta|builtinPickProgress|builtinPathChests|lazySeries|scanPresets|quickPresets|fsrsRest|fsrsDoneToday)_/.test(k);
+    return /^(calendarTasks|fsrsCards|wordStats|wrongBook|builtinMixedPath|builtinPathMeta|builtinPickProgress|lazySeries|scanPresets|quickPresets|fsrsRest|fsrsDoneToday)_/.test(k);
 }
 
 function storageUsageBytes() {
@@ -771,6 +771,7 @@ migrateWordShapes();
     for (let i = 0; i < localStorage.length; i++) {
       const key = localStorage.key(i);
       if (key && /^__lv\d+_/.test(key)) stale.push(key);
+      if (key && /^builtinPathChests_/.test(key)) stale.push(key);   // 寶箱功能已移除
     }
     stale.forEach(key => localStorage.removeItem(key));
     // 測試用快轉天數的按鈕已移除，回到正常日期
@@ -836,7 +837,13 @@ const ICON_PATHS = {
     sliders:    '<path d="M20 7h-9"/><path d="M14 17H5"/><circle cx="17" cy="17" r="3"/><circle cx="7" cy="7" r="3"/>',
     chevronUp:  '<path d="m18 15-6-6-6 6"/>',
     chevronDown:'<path d="m6 9 6 6 6-6"/>',
-    expand:     '<path d="M15 3h6v6"/><path d="m21 3-7 7"/><path d="m3 21 7-7"/><path d="M9 21H3v-6"/>'
+    expand:     '<path d="M15 3h6v6"/><path d="m21 3-7 7"/><path d="m3 21 7-7"/><path d="M9 21H3v-6"/>',
+    help:       '<circle cx="12" cy="12" r="10"/><path d="M9.1 9a3 3 0 1 1 5.8 1c0 2.1-3 2.2-3 4"/><path d="M12 17.5h.01"/>',
+    sun:        '<circle cx="12" cy="12" r="4"/><path d="M12 2v2"/><path d="M12 20v2"/><path d="m4.93 4.93 1.41 1.41"/><path d="m17.66 17.66 1.41 1.41"/><path d="M2 12h2"/><path d="M20 12h2"/><path d="m6.34 17.66-1.41 1.41"/><path d="m19.07 4.93-1.41 1.41"/>',
+    moon:       '<path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z"/>',
+    arrowLeft:  '<path d="M19 12H5"/><path d="m12 19-7-7 7-7"/>',
+    columns1:   '<rect x="4" y="4" width="16" height="16" rx="2"/>',
+    columns2:   '<rect x="4" y="4" width="16" height="16" rx="2"/><path d="M12 4v16"/>'
 };
 
 function iconSvg(name) {
@@ -853,6 +860,12 @@ function iconBtn(name, label, onclick, opts = {}) {
 // 說明頁等靜態文字裡的 <span class="ico" data-icon="check"></span> 換成圖示
 function renderStaticIcons() {
     document.querySelectorAll('[data-icon]').forEach(el => { el.innerHTML = iconSvg(el.dataset.icon); });
+    // 全站彈窗的關閉鈕統一補上無障礙名稱與按鈕類型
+    document.querySelectorAll('.close-btn').forEach(btn => {
+        if (btn.tagName === 'BUTTON' && !btn.getAttribute('type')) btn.setAttribute('type', 'button');
+        if (!btn.getAttribute('aria-label')) btn.setAttribute('aria-label', '關閉');
+        if (!btn.getAttribute('title')) btn.title = '關閉';
+    });
 }
 
 // 排序用的上下小按鈕（一組兩顆，疊在一起）。disabled 時變淡（已經在最上面／最下面）

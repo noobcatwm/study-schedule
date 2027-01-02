@@ -6,7 +6,7 @@ try { importScripts('js/version.js'); } catch (e) { /* 讀不到就用備用名�
 const CACHE = 'study-planner-' + (typeof APP_VERSION === 'string' ? APP_VERSION : 'dev');
 const SHELL = [
   './', 'index.html', 'css/style.css',
-  'js/version.js', 'js/fsrs.js', 'js/config-state.js', 'js/vocab-fsrs.js', 'js/extras.js', 'js/main.js', 'js/vocab-manage.js', 'js/builtin-browser.js', 'js/vocab-picker.js', 'js/vocab-quiz.js', 'js/vocab-scan.js', 'js/vocab-scan-edit.js',
+  'js/version.js', 'js/release-info.js', 'js/release-notes.js', 'js/fsrs.js', 'js/config-state.js', 'js/vocab-fsrs.js', 'js/extras.js', 'js/main.js', 'js/vocab-manage.js', 'js/builtin-browser.js', 'js/active-paths.js', 'js/vocab-picker.js', 'js/vocab-quiz.js', 'js/vocab-scan.js', 'js/vocab-scan-edit.js',
   'manifest.webmanifest', 'assets/icon-192.png', 'assets/icon-512.png', 'assets/apple-touch-icon.png'
 ];
 

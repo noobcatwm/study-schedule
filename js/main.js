@@ -545,6 +545,7 @@ function showHelpPage(name) {
     });
     const content = document.querySelector('#help-modal .modal-content');
     if (content) content.scrollTop = 0;
+    if (name === 'releases' && typeof renderReleaseNotes === 'function') renderReleaseNotes();
 }
 
 function openHelp() {
@@ -647,7 +648,6 @@ function setAddModalMode(editing) {
     const isUnitPlan = kind === 'unitplan';   // 從單字庫的單元建立單獨計畫：只有名稱、負荷、顏色
     const hideExtra = isSeries || isUnitPlan;
     document.getElementById('periodic-units-row').style.display = hideExtra ? 'none' : 'flex';
-    document.getElementById('periodic-vocab-box').style.display = hideExtra ? 'none' : '';
     document.getElementById('periodic-lazy-box').style.display = hideExtra ? 'none' : '';
     document.getElementById('periodic-interval-box').style.display = isUnitPlan ? 'none' : '';
     document.getElementById('interval-hint').innerText = isSeries ? INTERVAL_HINT_EDIT : INTERVAL_HINT_ADD;
@@ -1080,6 +1080,11 @@ function renderToday() {
     }
     list.innerHTML = html;
     if (typeof renderTodayStats === 'function') renderTodayStats();
+    try {
+        const paths = typeof getActiveLearningPaths === 'function' ? getActiveLearningPaths() : [];
+        const count = document.getElementById('active-path-count');
+        if (count) count.textContent = String(paths.length);
+    } catch (e) { /* 路徑入口不影響今天畫面 */ }
     try { if (typeof renderFsrsCard === 'function') renderFsrsCard(); } catch (e) { console.error(e); }
 }
 
@@ -1455,6 +1460,40 @@ function migrateUnitPlansToOwnType() {
     return changed;
 }
 
+// v1.5.0：新增計畫的「啟用輔助記憶（背單字）」已移除。
+// 舊版用它建立的週期計畫一律轉回一般的固定間隔計畫：拿掉與單字庫的連結，單字庫本身與 FSRS 進度都保留，
+// 已完成的計畫維持完成狀態，所屬系列也留著（仍可在「週期計畫管理」調整間隔）。
+// 從單字庫單元建立的 unitplan 仍保留與單元的連結，不在此轉換。
+function migrateLegacyVocabPlansToNormal() {
+    let changed = false;
+    const groups = new Map();
+    tasks.forEach(t => {
+        const legacyVocabPlan = t && t.type === 'periodic' && (t.enableVocab || t.isVocab || t.vocabBankId || t.vocabState || t.unlearnedWords);
+        if (!legacyVocabPlan) return;
+        const oldGroupId = t.groupId || ('legacy_vocab_' + String(t.vocabBankId || t.id));
+        let groupId = groups.get(oldGroupId);
+        if (!groupId) {
+            groupId = 'G_migrated_' + String(t.id || Date.now()).replace(/[^a-zA-Z0-9_-]/g, '_');
+            groups.set(oldGroupId, groupId);
+        }
+        t.type = 'periodic';
+        t.groupId = groupId;
+        t.groupName = t.groupName || t.title || '舊單字計畫';
+        t.stage = 1;
+        t.enableVocab = false;
+        t.isVocab = false;
+        delete t.vocabBankId;
+        delete t.vocabState;
+        delete t.unlearnedWords;
+        if (!Number.isFinite(t.interval)) t.interval = 1;
+        changed = true;
+    });
+    (lazySeries || []).forEach(s => {
+        if (s && s.enableVocab) { s.enableVocab = false; changed = true; }
+    });
+    return changed;
+}
+
 function saveNewTask() {
     const type = document.getElementById('task-type').value;
     const title = document.getElementById('task-title').value.trim();
@@ -1489,7 +1528,6 @@ function saveNewTask() {
         // 間隔可以是 0 或小數；空白或負數才退回 1
         const intervalRaw = parseFloat(document.getElementById('task-interval').value);
         const interval = (Number.isFinite(intervalRaw) && intervalRaw >= 0) ? intervalRaw : 1;
-        const enableVocab = document.getElementById('enable-vocab').checked || false;
         const enableLazy = document.getElementById('enable-lazy')?.checked || false;
 
         if (enableLazy && weight > Math.max(...capacities) + LOAD_EPS) {
@@ -1501,39 +1539,16 @@ function saveNewTask() {
         let newTasks = [];
         let maxDate = new Date(baseDate);
 
-        const createdUnitIds = []; // 本次新建的單元，使用者取消時要還原
         const unitOffsets = computeUnitOffsets(units, interval);   // 每個單元的日期偏移
-        const series = { groupId: groupId, groupName: title, color: color, weight: weight, enableVocab: enableVocab, interval: interval };
+        const series = { groupId: groupId, groupName: title, color: color, weight: weight, enableVocab: false, interval: interval };
         const lazyUnits = [];      // 懶惰填充：所有單元（之後才逐步排入）
 
         for (let u = startUnit; u < startUnit + units; u++) {
             let unitTitle = `${title} ${u}`; // 例如: "N3 核心單字 1"
 
-            // 每一個單元獨立處理自己的 vocabBank
-            let vocabBankId = null;
-            if (enableVocab) {
-                let existingBank = findUnitByName(unitTitle);
-
-                if (existingBank) {
-                    vocabBankId = existingBank.id;
-                } else {
-                    vocabBankId = crypto.randomUUID ? crypto.randomUUID() : (Date.now().toString() + Math.random().toString());
-                    const newBank = {
-                        groupId: groupId,
-                        groupName: title,
-                        id: vocabBankId,
-                        name: unitTitle, // 用精準的單元名稱命名
-                        words: [],       // 初始空白單字
-                        vocabFont: document.getElementById('vocab-font-type')?.value || 'default'
-                    };
-                    vocabBanks = doublePush(vocabBanks, newBank);
-                    createdUnitIds.push(vocabBankId);
-                }
-            }
-
             // 懶惰填充：先不排，只記下單元，之後每天依負荷逐步放出
             if (enableLazy) {
-                lazyUnits.push({ title: unitTitle, vocabBankId: vocabBankId });
+                lazyUnits.push({ title: unitTitle, vocabBankId: null });
                 continue;
             }
 
@@ -1541,17 +1556,16 @@ function saveNewTask() {
             target.setDate(target.getDate() + unitOffsets[u - startUnit]);
             const ds = findAvailableDate(target, weight, newTasks);   // 當天負荷滿了就順延
             if (parseDateStr(ds) > maxDate) maxDate = parseDateStr(ds);
-            newTasks.push(makePlanTask(series, { title: unitTitle, vocabBankId: vocabBankId }, ds));
+            newTasks.push(makePlanTask(series, { title: unitTitle }, ds));
         }
 
         if (enableLazy) {
             lazySeries.push({
                 v: 2,
                 groupId: groupId, groupName: title, color: color, weight: weight,
-                enableVocab: enableVocab, interval: interval, startDate: selectedDateStr,
+                enableVocab: false, interval: interval, startDate: selectedDateStr,
                 units: lazyUnits, next: 0, counter: 0, delayed: false, lastDay: null
             });
-            if (createdUnitIds.length > 0) saveVocabBanks();
             const placedNow = processLazySeries();
             const startNote = selectedDateStr > todayString() ? `從 ${selectedDateStr} 開始填充，`
                 : (placedNow > 0 ? `今天已排入 ${placedNow} 個計畫，` : '今天的負荷不夠，先保留，');
@@ -1565,17 +1579,11 @@ function saveNewTask() {
         let twelveMonthsLater = new Date();
         twelveMonthsLater.setMonth(twelveMonthsLater.getMonth() + 12);
         if (maxDate > twelveMonthsLater) {
-            if (!confirm(`警告：因為負荷量考量，此系列排程最晚將跨越到 ${formatDate(maxDate)}，超過一年！確定要繼續嗎？`)) {
-                // 取消：把剛建立的空單字庫移除，避免留下孤兒資料
-                vocabBanks.forEach(g => { g.units = (g.units || []).filter(u => !createdUnitIds.includes(u.id)); });
-                vocabBanks = vocabBanks.filter(g => (g.units || []).length > 0);
-                return;
-            }
+            if (!confirm(`警告：因為負荷量考量，此系列排程最晚將跨越到 ${formatDate(maxDate)}，超過一年！確定要繼續嗎？`)) return;
         }
 
-        if (createdUnitIds.length > 0) saveVocabBanks();
         tasks = tasks.concat(newTasks);
-        alert(`成功排入 ${units} 個單元！` + (enableVocab ? '\n學完的單字會自動進入 FSRS 複習排程。' : ''));
+        alert(`成功排入 ${units} 個單元！`);
     }
 
     closeModal('add-modal');
@@ -1889,9 +1897,12 @@ function toggleTheme() {
 function updateThemeButtonText() {
     const isLight = document.body.classList.contains('light-theme');
     const btn = document.getElementById('theme-btn');
-    if (btn) {
-    btn.innerText = isLight ? '深色' : '淺色';
-    }
+    if (!btn) return;
+    const icon = isLight ? 'moon' : 'sun';
+    const label = isLight ? '切換深色' : '切換淺色';
+    if (typeof iconSvg === 'function') btn.innerHTML = iconSvg(icon);
+    btn.setAttribute('aria-label', label);
+    btn.title = label;
 }
 
 // ---------- 備份提醒 ----------
@@ -2073,6 +2084,7 @@ function importData(event) {
                 lazySeries = Array.isArray(data.lazySeries) ? data.lazySeries : [];
                 migrateLegacySchedule();
                 migrateUnitPlansToOwnType();
+                migrateLegacyVocabPlansToNormal();
                 if (typeof migrateLegacyVocabBanksToPaths === 'function') migrateLegacyVocabBanksToPaths();
                 lazyMigrationNote = '';
                 migratedOriginals = [];
@@ -2143,6 +2155,7 @@ updateThemeButtonText();
 
 migrateLegacySchedule();   // 舊版間隔複習 / 懶惰填充：轉成固定間隔計畫（沒有舊資料就不做事）
 if (migrateUnitPlansToOwnType()) saveAllData();   // 舊的單一單元計畫改成獨立類型
+if (migrateLegacyVocabPlansToNormal()) saveAllData();
 processLazySeries();       // 懶惰填充：排入今天到期的單元（沒有懶惰填充系列就不做事）
 renderCapacities();
 renderRecentColors();
@@ -2152,6 +2165,13 @@ initAppearanceExtras();   // 自動深淺色、重點色、離線 App
 bindProgressBar('vocab-progress', 'vocab-progress-fill');
 bindProgressBar('quiz-progress', 'quiz-progress-fill');
 switchView('today');
+setTimeout(() => {
+    try {
+        const paths = typeof getActiveLearningPaths === 'function' ? getActiveLearningPaths() : [];
+        const count = document.getElementById('active-path-count');
+        if (count) count.textContent = String(paths.length);
+    } catch (e) { /* 路徑入口不影響今天畫面 */ }
+}, 0);
 setTimeout(checkBackupReminder, 1200);
 if (migrationError || lazyMigrationNote) setTimeout(() => {
     if (migrationError) {
@@ -2297,11 +2317,6 @@ function handleDragEnd(e) {
     }
 }
 
-function toggleVocabFontOption() {
-    const isChecked = document.getElementById('enable-vocab').checked;
-    document.getElementById('font-option-box').style.display = isChecked ? 'flex' : 'none';
-}
-
 // 2. 渲染任務列表中按鈕的判定 logic (替換原本 Modal 內的任務渲染)
 function renderTaskButtons(task) {
     // 開啟輔助記憶（單字背誦）的任務
@@ -2365,6 +2380,7 @@ function applyAppearance() {
     if (toggle) toggle.checked = !animOff;
     if (typeof syncThemeColorMeta === 'function') syncThemeColorMeta();
     if (typeof applyToolButtonColors === 'function') applyToolButtonColors();
+    if (typeof notifyAppearanceChanged === 'function') notifyAppearanceChanged();
 }
 
 function setPalette(name) {

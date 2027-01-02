@@ -29,6 +29,63 @@ function validateBrowserScripts() {
     }
 }
 
+// [AI-AGENT-RELEASE-SYNC] 版本與更新紀錄的同步檢查。
+// 改 js/version.js 的 APP_VERSION 時，js/release-info.js 最上面必須有同一版本的一筆紀錄；
+// 這裡會驗證版本、日期排序、欄位與內容，不同步就讓建置失敗，不要把檢查移除或放寬。
+function readAppVersion() {
+    const file = path.join(root, 'js', 'version.js');
+    const source = fs.readFileSync(file, 'utf8');
+    const match = /const\s+APP_VERSION\s*=\s*"([^"]+)"/.exec(source);
+    if (!match) throw new Error('js/version.js 找不到 APP_VERSION。');
+    return match[1];
+}
+
+function readReleaseInfo() {
+    const file = path.join(root, 'js', 'release-info.js');
+    const source = fs.readFileSync(file, 'utf8');
+    const sandbox = {};
+    vm.runInNewContext(source + '\n;globalThis.__RELEASES = RELEASE_INFO;', sandbox, { filename: 'js/release-info.js' });
+    return { source, entries: sandbox.__RELEASES };
+}
+
+function validateReleaseInfo() {
+    const appVersion = readAppVersion();
+    const { entries, source } = readReleaseInfo();
+    const fail = (why) => {
+        throw new Error('更新紀錄與版本不同步：' + why
+            + '。請在 js/release-info.js 最上面新增 ' + appVersion + ' 的紀錄（版本字串要完全相同）。');
+    };
+    if (!Array.isArray(entries) || entries.length === 0) fail('RELEASE_INFO 是空的');
+    if (entries[0].version !== appVersion) fail('第一筆是 ' + entries[0].version + '，APP_VERSION 是 ' + appVersion);
+    const seen = new Set();
+    let previousDate = '';
+    entries.forEach((entry, index) => {
+        const where = '第 ' + (index + 1) + ' 筆';
+        if (!entry || typeof entry !== 'object') fail(where + '不是物件');
+        if (typeof entry.version !== 'string' || !/^v\d+\.\d+(\.\d+)?$/.test(entry.version)) fail(where + '版本格式不對');
+        if (seen.has(entry.version)) fail(where + '版本重複：' + entry.version);
+        seen.add(entry.version);
+        if (typeof entry.date !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(entry.date)) fail(where + '日期格式不是 YYYY-MM-DD');
+        if (previousDate && entry.date > previousDate) fail(where + '日期沒有由新到舊');
+        previousDate = entry.date;
+        if (typeof entry.title !== 'string' || !entry.title.trim()) fail(where + '缺少標題');
+        if (!Array.isArray(entry.items) || entry.items.length === 0) fail(where + '沒有更新內容');
+        entry.items.forEach(text => {
+            if (typeof text !== 'string' || !text.trim()) fail(where + '有空白或非文字的更新內容');
+        });
+    });
+    return { appVersion, source: source };
+}
+
+function writeReleaseInfo() {
+    const { appVersion, source } = validateReleaseInfo();
+    const stamp = new Date().toISOString().slice(0, 16).replace('T', ' ');
+    const target = path.join(dist, 'js', 'release-info.js');
+    fs.writeFileSync(target, source
+        + '\n// 由 scripts/build.mjs 寫入：這次建置的版本與時間（App 的更新紀錄頁會顯示）。\n'
+        + `const RELEASE_BUILD_AT = "${appVersion} · ${stamp}";\n`);
+}
+
 function copyDir(src, dest, isRoot) {
     fs.mkdirSync(dest, { recursive: true });
     for (const entry of fs.readdirSync(src, { withFileTypes: true })) {
@@ -648,9 +705,11 @@ function applyRepair(record, repair) {
 }
 
 validateBrowserScripts();
+validateReleaseInfo();
 
 fs.rmSync(dist, { recursive: true, force: true });
 copyDir(root, dist, true);
+writeReleaseInfo();
 
 const repairs = readRepairRows();
 const vocabDir = path.join(dist, 'data', 'builtin-vocab');

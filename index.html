@@ -53,10 +53,10 @@
   <div class="header-area">
     <div class="header-title">
       <span>排程行事曆</span> 
-      <div style="display: flex; gap: 8px;">
-        <button class="tools-btn" onclick="openHelp()">說明</button>
-        <button class="tools-btn" onclick="toggleTheme()" id="theme-btn">淺色</button>
-        <button class="tools-btn" onclick="openToolsModal()">進階工具</button>
+      <div style="display: flex; gap: 6px;">
+        <button class="tools-btn" onclick="openHelp()" aria-label="說明" title="說明"><span data-icon="help"></span></button>
+        <button class="tools-btn" onclick="toggleTheme()" id="theme-btn" aria-label="切換淺色" title="切換淺色"><span data-icon="sun"></span></button>
+        <button class="tools-btn" onclick="openToolsModal()" aria-label="進階工具" title="進階工具"><span data-icon="sliders"></span></button>
       </div>
     </div>
     
@@ -76,6 +76,7 @@
           <div class="modal-header">
             <div class="modal-title" id="today-date">今天</div>
           </div>
+          <div class="today-path-shortcut" id="today-path-shortcut"><button type="button" class="today-path-btn" onclick="openActivePathsModal()">進行中的路徑 <span id="active-path-count">0</span><span aria-hidden="true">›</span></button></div>
           <div class="today-stats" id="today-stats"></div>
           <div class="task-list" id="today-task-list"></div>
           <button class="primary-btn" onclick="openAddTaskModal('today')">新增計畫</button>
@@ -123,7 +124,7 @@
           <button class="action-btn" id="fsrs-btn" onclick="openFsrsModal()">單字複習</button>
           <button class="action-btn" onclick="openBuiltinPickSetupModal()">熟悉度挑選</button>
           <button class="action-btn" id="wrongbook-btn" onclick="openWrongBookModal()">錯題本</button>
-          <button class="action-btn" id="vocab-cols-btn" onclick="toggleVocabCols()" title="切換單欄 / 雙欄">單欄</button>
+          <button class="icon-btn-square" id="vocab-cols-btn" onclick="toggleVocabCols()" title="切換單欄 / 雙欄" aria-label="切換單欄 / 雙欄"><span data-icon="columns1"></span></button>
           <button class="action-btn" onclick="openVocabCreateModal()">＋ 新增單字庫</button>
         </div>
         <input type="search" id="vocab-search-input" class="vocab-search" placeholder="搜尋單字或意思（含內建單字）" oninput="onVocabSearch()">
@@ -154,7 +155,7 @@
     <div class="modal-content">
       <div class="modal-header">
         <div class="modal-title">使用說明</div>
-        <button class="close-btn" onclick="closeModal('help-modal')">X</button>
+        <button class="close-btn" onclick="closeModal('help-modal')" aria-label="關閉"><span data-icon="x"></span></button>
       </div>
 
       <div class="help-tabs" id="help-tabs">
@@ -166,6 +167,7 @@
         <button class="help-tab" data-page="audio" onclick="showHelpPage('audio')">發音</button>
         <button class="help-tab" data-page="backup" onclick="showHelpPage('backup')">備份與資料</button>
         <button class="help-tab" data-page="faq" onclick="showHelpPage('faq')">常見問題</button>
+        <button class="help-tab" data-page="releases" onclick="showHelpPage('releases')">更新紀錄</button>
         <button class="help-tab" data-page="sources" onclick="showHelpPage('sources')">詞庫來源</button>
       </div>
 
@@ -191,7 +193,7 @@
 
         <h4>建議的使用流程</h4>
         <ol>
-          <li>在「今天」按「新增計畫」，任務類型選「固定間隔計畫」，勾選「啟用輔助記憶（背單字）」，一次建立很多單元的學習計畫。</li>
+          <li>在「今天」按「新增計畫」，任務類型選「固定間隔計畫」，一次建立正常的週期計畫。單字學習與路徑進度請到「單字」頁管理。</li>
           <li>到了某個單元的那一天，按「輸入單字」，把這個單元的單字輸入進去（可用「批次貼上」或「拍照抓單字」）。</li>
           <li>按「開始」背單字或做測驗，完成後這個計畫就打勾。</li>
           <li>答過的單字會自動進入 FSRS 複習：每個單字有自己的到期日，到期的單字出現在「單字」畫面的「單字複習」按鈕。</li>
@@ -215,11 +217,11 @@
         <ul>
           <li><b>一般讀書</b>：填計畫名稱、預估負荷（Weight）與標籤顏色。預估負荷可以是小數（例如 0.5）或 0，每種任務類型都一樣。</li>
           <li><b>重大考試</b>：設定考試長度（天數）。考試不計入每日負荷，並會顯示在上方的倒數橫幅。</li>
-          <li><b>固定間隔計畫（批次建立）</b>：設定起始單元、新增單元數與生成間隔（天），一次建立很多單元，每個單元一個計畫，相鄰單元相隔固定天數。可勾選「啟用輔助記憶（背單字）」，讓每個單元對應一個單字庫單元。</li>
+          <li><b>固定間隔計畫（批次建立）</b>：設定起始單元、新增單元數與生成間隔（天），一次建立很多單元，每個單元一個一般計畫，相鄰單元相隔固定天數。單字路徑不再從建立計畫時啟用。</li>
         </ul>
 
         <h4>固定間隔計畫的規則</h4>
-        <div>每個單元只有一個計畫（標示「[計畫]」或「[單字學習]」），不再有 1-3-7-14-30 的固定複習階段；單字的複習改由 FSRS 依每個單字的記憶狀態安排（見「背單字流程」）。更新前建立的舊計畫，會在第一次開啟新版時自動收成每個單元一個計畫（見常見問題）。</div>
+        <div>每個單元只有一個一般計畫，不再有 1-3-7-14-30 的固定複習階段；單字複習由 FSRS 管理，路徑進度在「單字」頁進行。</div>
 
         <h4>懶惰填充</h4>
         <div>新增「固定間隔計畫」時勾選「使用懶惰填充」（一般模式與背單字模式都可以用）。一般的排法會一次把整個系列排進日曆；懶惰填充則是<b>只排當天的計畫，其餘先保留</b>，等到那一天才排那一天的。</div>
@@ -316,8 +318,8 @@
 
       <!-- 3. 背單字流程 -->
       <div class="help-page" data-page="flow">
-        <h4>啟用輔助記憶</h4>
-        <div>新增「固定間隔計畫」時勾選「啟用輔助記憶（背單字）」，並選擇顯示字體：預設（思源宋體）或日本字體（Noto Sans JP）。系統會為每個單元建立一個單字庫單元，名稱是「計畫名稱 單元號」。如果單字庫裡已經有同名的單元，會直接沿用裡面的單字。</div>
+        <h4>單字學習</h4>
+        <div>單字庫與路徑在「單字」頁管理；建立一般計畫不會再建立或連結單字庫。系統會保留舊版單字資料與 FSRS 記憶進度。</div>
 
         <h4>學習計畫怎麼做</h4>
         <ul>
@@ -367,7 +369,18 @@
         <div>單字畫面右上角。填「單字庫名稱」「起始單元」「新增單元數」「顯示字體」，會一次建立多個空白單元（例如「N3 核心單字 1」「N3 核心單字 2」…），單字之後再輸入。已有同名單字庫時，新單元會加進去；同名的單元會略過。</div>
 
         <h4>內建單字庫</h4>
-        <div>單字畫面列表最上方的「內建單字庫」按鈕可進入內建詞庫：先選語言（英文詞彙 LV1–LV12、日文詞彙 LV1–LV6），再選 LV，進入該級的關卡路徑。路徑以每 40 個字為一個單元，顯示已掌握字數、學習進度與單元狀態；點單元可查看進度並開始學習或查看單字。第一次開始學習或查看單字時，會自動把該級加入單字庫（唯讀，每級 1000 個字、25 個單元；日文 LV6 為 1050 個字、27 個單元），例如「英文詞彙 LV1 1」「日文詞彙 LV1 1」…。單字、詞義、讀音放在原本的欄位；其餘詞條資訊（如搭配、辨析、標籤、語法、例句）會放進「補充」欄，LV9–LV12 詞條的英文原文釋義也會保留在「補充」欄；各詞來源不放入「補充」，統一列於「詞庫來源」頁。日文詞彙分為 LV1（核心常用詞）、LV2（次常用與進階詞）、LV3–LV6（進階與高階詞彙），詞義欄開頭標示詳細詞性（動詞的自他與五段／上一段／下一段、い形容詞、な形容詞等），讀音用假名；不收數字、單位、地名、國名、宗教名、日期、月份、年份等專有名詞。英文 LV1–LV6 依大考中心高中英文參考詞彙表編排（僅供非營利使用）；LV7–LV12 依語料詞頻挑選較低頻且有助精準表達的詞；LV9 兩批各 486 個詞頭，LV10–LV12 原各提供 972 個詞頭（皆一次完成），整併後十二級每級皆為 1,000 個詞頭、25 個單元，來源與授權說明見「詞庫來源」。每一條路徑（關卡、混成、自訂）都接上 FSRS：每個單元分成 n 關（n 是「每個單元天數」），一天只能過一關；第 1 關學該單元的新字（含本路徑今天到期的複習），第 2～n 關只複習本路徑今天到期的單字，當天沒有到期單字時可按「今天沒單字」完成關卡。目前單元外的環會顯示這一關的進度（斷處在正上方、順時針填充），超出路徑左右邊界的部分會被裁掉。全部單元完成後路徑顯示「此路徑已完結」，下面接一個沒有環的「複習單元」，可以無限天數、每天複習當天到期的單字（沒有到期時也有「今天沒單字」按鈕），也可以在複習單元裡選擇「結束路徑」或之後按「繼續路徑」；混成路徑升到最高級、本輪單字卡都翻完（沒有單字可以出了）時，最後的「新增單元」會變成這個複習單元，並記錄一開始選的等級，附上各級翻卡的努力紀錄圖表。路徑畫面上方的「明天（測試）」按鈕可以快轉一天，用來檢查下一關解鎖與單字到期（按「回到今天」可還原）。</div>
+        <div>單字畫面列表最上方的「內建單字庫」按鈕可進入內建詞庫：先選語言（英文詞彙 LV1–LV12、日文詞彙 LV1–LV6），再選 LV，進入該級的關卡路徑。路徑以每 40 個字為一個單元，顯示已掌握字數、學習進度與單元狀態；點單元可查看進度並開始學習或查看單字。第一次開始學習或查看單字時，會自動把該級加入單字庫（唯讀，每級 1000 個字、25 個單元；日文 LV6 為 1050 個字、27 個單元），例如「英文詞彙 LV1 1」「日文詞彙 LV1 1」…。單字、詞義、讀音放在原本的欄位；其餘詞條資訊（如搭配、辨析、標籤、語法、例句）會放進「補充」欄，LV9–LV12 詞條的英文原文釋義也會保留在「補充」欄；各詞來源不放入「補充」，統一列於「詞庫來源」頁。日文詞彙分為 LV1（核心常用詞）、LV2（次常用與進階詞）、LV3–LV6（進階與高階詞彙），詞義欄開頭標示詳細詞性（動詞的自他與五段／上一段／下一段、い形容詞、な形容詞等），讀音用假名；不收數字、單位、地名、國名、宗教名、日期、月份、年份等專有名詞。英文 LV1–LV6 依大考中心高中英文參考詞彙表編排（僅供非營利使用）；LV7–LV12 依語料詞頻挑選較低頻且有助精準表達的詞；LV9 兩批各 486 個詞頭，LV10–LV12 原各提供 972 個詞頭（皆一次完成），整併後十二級每級皆為 1,000 個詞頭、25 個單元，來源與授權說明見「詞庫來源」。每一條路徑（關卡、混成、自訂）都接上 FSRS：每個單元分成 n 關（n 是「每個單元天數」），一天只能過一關；第 1 關學該單元的新字（含本路徑今天到期的複習），第 2～n 關只複習本路徑今天到期的單字，當天沒有到期單字時可按「今天沒單字」完成關卡。目前單元外的環會顯示這一關的進度（斷處在正上方、順時針填充），超出路徑左右邊界的部分會被裁掉。全部單元完成後，複習單元會併在該路徑最後一個關卡裡，不另外多出一個節點：內建路徑由「完成 LV」獎章關卡同時提供複習，混成路徑升到最高級、本輪單字卡都翻完（沒有單字可以出了）時把最後的「新增單元」關卡變成複習單元（並記錄一開始選的等級、附上各級翻卡的努力紀錄圖表），自訂路徑則可從「新增單元」關卡隨時按「結業」變成複習單元、也能按「變回新增單元」切換回來。複習單元沒有環、可以無限天數、每天複習本路徑當天到期的單字（沒有到期時可按「今天沒單字」）。路徑畫面右上角有固定的「學習模式」按鈕，可以打開這個路徑的單元列表與學習模式設定。</div>
+
+        <h4>路徑畫面（內建、混成、自訂）</h4>
+        <ul>
+          <li><b>畫面配置與「學習模式」</b>：路徑畫面最上方是固定的學習進度，下面的卡片只放標題、等級選擇、每個單元天數與「努力圖表」等按鈕；右上角的「學習模式」按鈕會打開這個路徑的單元列表，裡面可以設定單字卡、選擇題、聽寫、拼寫與最大題數，也可以查看單字表。</li>
+          <li><b>每個單元天數</b>：每 N 天一個單元・每天只能學習一次・每 N 天可新增一個單元。每 N 天一個單元，一天只能過一關：第 1 天學新字（含到期複習），第 2～N 天複習本路徑到期的單字。選 1 天時，每個單元 1 關：完成單元新字就換下一個單元，學習時會一起複習本路徑到期的單字。</li>
+          <li><b>做到一半退出與每天的次數</b>：學習中按「退出」不會鎖住今天，可以再打開同一個單元繼續；真的做完今天的關卡後，這條路徑今天才算學習過，其他單元要等明天（或按「今天沒單字」記下沒有到期單字的關卡）。每條路徑各自計算，一天可以選很多條不同的路徑，每條路徑各學習一次。</li>
+          <li><b>內建路徑</b>：每個單元 40 個字（英文片語每級 250 個片語，穿插在單元之間）；每級的字數、單元數與片語數會顯示在標題與進度列。全部單元完成後，最後的「完成 LV」獎章關卡同時提供每日複習（今日到期、開始複習或今天沒單字），不會另外多一個複習單元關卡。</li>
+          <li><b>混成路徑</b>：「目前等級」是現在出題的等級，會讀取相鄰等級的字；當最低等級的單字卡跑完，會自動升級到下一級（升到最高級、本輪字卡也翻完後，新增單元關卡會變成複習單元關卡）。每個單元的單字不預先設定；打開新單元時先決定要收幾個不熟的字，再逐張翻卡選擇熟或不熟。下方的等級列表顯示各等級已翻、總數與百分比（標示 LV 幾）。</li>
+          <li><b>自訂路徑</b>：單字從原本的輸入或拍照抓單字新增；每個單元完成後，明天（換日後）才能做下一個。新增單元的關卡可以按「結業」隨時結束新增，結業後同一個關卡會變成複習單元關卡；可以新增單元的日子也會提供「新增單元」按鈕，點進複習單元關卡也有「變回新增單元」按鈕可以切換回來。舊版自動產生的複習單元不列在路徑上，但裡面的字仍算複習範圍。</li>
+          <li><b>複習單元</b>：所有路徑的複習單元都併在最後一個關卡裡，不另外多出一個節點：混成路徑升級到最高級且本輪字卡翻完後，新增單元關卡變成複習單元；內建路徑完成全部單元後，完成獎章關卡同時提供複習；自訂路徑按「結業」後把新增單元關卡變成複習單元。複習單元每天複習本路徑到期的單字；沒有到期單字時按「今天沒單字」即可。</li>
+        </ul>
 
         <h4>單元列表</h4>
         <div>點單字庫的「檢視單元」。每個單元有三個按鈕：</div>
@@ -445,7 +458,7 @@
         <h4>新增與刪除單元（所有週期計畫都可以）</h4>
         <ul>
           <li>進階工具 → 週期計畫管理，每個系列都有「單元」清單（點開展開）。</li>
-          <li><b>新增單元</b>：按「＋ 新增單元」，名稱預設是最後一個單元的編號 +1，可以自己改。有開輔助記憶的系列會一併在單字庫建立（或沿用同名的）單元。新單元會排在最後一個單元之後隔一個生成間隔（最早今天），當天負荷滿了就順延。</li>
+          <li><b>新增單元</b>：按「＋ 新增單元」，名稱預設是最後一個單元的編號 +1，可以自己改。新單元會排在最後一個單元之後隔一個生成間隔（最早今天），當天負荷滿了就順延。</li>
           <li><b>刪除單元</b>：按單元旁的垃圾桶，會移除這個單元在日曆上所有的計畫；單字庫不會被刪除。</li>
         </ul>
 
@@ -591,7 +604,12 @@
         <div>先把 App 從背景滑掉重開；還是舊的話再重新整理網頁。請不要為此刪掉主畫面圖示，那會連資料一起刪除。</div>
       </div>
 
-      <!-- 9. 詞庫來源與收錄原則 -->
+      <!-- 9. 更新紀錄 -->
+      <div class="help-page" data-page="releases">
+        <div id="release-notes-root"></div>
+      </div>
+
+      <!-- 10. 詞庫來源與收錄原則 -->
       <div class="help-page" data-page="sources">
         <h4>目標與計數方式</h4>
         <div>12,000 以不重複的英文詞頭計算；大小寫差異不另算，屈折變化也不另算。現有 LV1–LV12 每級各 1,000 個詞頭，共 12,000 筆紀錄，按大小寫正規化後為 12,000 個不同詞頭，已達到 12,000 目標。整併時已移除 LV7–LV8 與 LV1–LV6 重複的 269 筆紀錄（含 LV2 內重複的 internet），把 LV1–LV6 超過每級 1,000 的 169 個低頻詞移至 LV7，並補入 267 個新詞頭（LV7 116、LV8 39、LV9–LV12 各 28）。屈折形式仍需完整詞族核對，暫計數尚非最終數。</div>
@@ -639,7 +657,7 @@
     <div class="modal-content"> 
       <div class="modal-header">
         <div class="modal-title" id="day-modal-title">日期</div>
-        <button class="close-btn" onclick="closeModal('day-modal')">X</button>
+        <button class="close-btn" onclick="closeModal('day-modal')" aria-label="關閉"><span data-icon="x"></span></button>
       </div>
       <div class="task-list" id="task-list"></div>
       <button class="primary-btn" onclick="openAddTaskModal()">新增計畫</button>
@@ -651,7 +669,7 @@
     <div class="modal-content">
       <div class="modal-header">
         <div class="modal-title">進階工具</div>
-        <button class="close-btn" onclick="closeModal('tools-modal')">X</button>
+        <button class="close-btn" onclick="closeModal('tools-modal')" aria-label="關閉"><span data-icon="x"></span></button>
       </div>
       
       <div class="tools-tabs" id="tools-tabs" role="tablist">
@@ -836,7 +854,7 @@
     <div class="modal-content">
       <div class="modal-header">
         <div class="modal-title" id="add-modal-title">新增計畫</div>
-        <button class="close-btn" onclick="closeModal('add-modal')">X</button>
+        <button class="close-btn" onclick="closeModal('add-modal')" aria-label="關閉"><span data-icon="x"></span></button>
       </div>
 
       <div class="form-divider"></div>
@@ -903,19 +921,6 @@
           <label>生成間隔 (天)</label>
           <input type="number" id="task-interval" value="2" min="0" step="any">
           <div id="interval-hint" style="font-size: 0.75rem; opacity: 0.6; margin-top: 4px;">相鄰單元的間隔，可以填小數（0.5 = 一天排兩個單元）或 0（同一天全部排入）。</div>
-        </div>
-        <div class="form-group" id="periodic-vocab-box" style="margin-top: 15px; padding-top: 10px; border-top: 1px dashed var(--border, #ccc);">
-          <label style="display:flex; align-items:center; gap:8px; cursor:pointer;">
-            <input type="checkbox" id="enable-vocab" onchange="toggleVocabFontOption()"> 啟用輔助記憶 (背單字)
-          </label>
-          
-          <div id="font-option-box" style="margin-top:10px; display:none; align-items:center; gap:10px;">
-            <label style="font-size:0.85rem; opacity:0.8;">顯示字體：</label>
-            <select id="vocab-font-type" style="flex:1;">
-              <option value="default">預設字體 (思源宋體)</option>
-              <option value="jp">日本字體 (Noto Sans JP)</option>
-            </select>
-          </div>
         </div>
         <div class="form-group" id="periodic-lazy-box" style="margin-top: 15px; padding-top: 10px; border-top: 1px dashed var(--border, #ccc);">
           <label style="display:flex; align-items:center; gap:8px; cursor:pointer;">
@@ -1113,7 +1118,7 @@
     <div class="modal-content">
       <div class="modal-header">
         <div class="modal-title">新增單字庫</div>
-        <button class="close-btn" onclick="closeModal('vocab-create-modal')">X</button>
+        <button class="close-btn" onclick="closeModal('vocab-create-modal')" aria-label="關閉"><span data-icon="x"></span></button>
       </div>
 
       <div class="form-divider"></div>
@@ -1141,7 +1146,7 @@
     <div class="modal-content">
       <div class="modal-header">
         <div class="modal-title">讀取內建單字庫</div>
-        <button class="close-btn" onclick="closeModal('vocab-builtin-modal')">X</button>
+        <button class="close-btn" onclick="closeModal('vocab-builtin-modal')" aria-label="關閉"><span data-icon="x"></span></button>
       </div>
 
       <div class="form-divider"></div>
@@ -1164,15 +1169,16 @@
     <div class="modal-content builtin-browser-content" id="builtin-browser-content">
       <div class="builtin-browser-head">
         <div class="builtin-browser-head-main">
-          <button type="button" class="action-btn builtin-browser-back" onclick="builtinBrowserBack()" aria-label="返回上一層">← 返回</button>
+          <button type="button" class="icon-btn-square builtin-browser-back" onclick="builtinBrowserBack()" aria-label="返回上一層" title="返回上一層"><span data-icon="arrowLeft"></span></button>
           <div class="builtin-browser-titles">
             <div class="modal-title" id="builtin-browser-title">內建單字庫</div>
             <div class="builtin-browser-sub" id="builtin-browser-sub"></div>
           </div>
         </div>
         <div class="builtin-browser-tools">
-          <button type="button" class="action-btn" id="builtin-browser-cols-btn" onclick="toggleBuiltinBrowserCols()" title="切換單欄 / 雙欄">單欄</button>
-          <button type="button" class="action-btn ic builtin-browser-close" onclick="closeBuiltinBrowser()" aria-label="關閉"><span data-icon="x"></span></button>
+          <button type="button" class="action-btn hidden" id="builtin-browser-mode-btn" onclick="openBuiltinBrowserModeSettings()">學習模式</button>
+          <button type="button" class="icon-btn-square" id="builtin-browser-cols-btn" onclick="toggleBuiltinBrowserCols()" title="切換單欄 / 雙欄" aria-label="切換單欄 / 雙欄"><span data-icon="columns1"></span></button>
+          <button type="button" class="close-btn builtin-browser-close" onclick="closeBuiltinBrowser()" aria-label="關閉"><span data-icon="x"></span></button>
         </div>
       </div>
       <div class="builtin-browser-body" id="builtin-browser-body"></div>
@@ -1183,7 +1189,7 @@
     <div class="modal-content">
       <div class="modal-header">
         <div class="modal-title">熟悉度挑選</div>
-        <button class="close-btn" onclick="closeModal('builtin-pick-setup-modal')" aria-label="關閉">×</button>
+        <button class="close-btn" onclick="closeModal('builtin-pick-setup-modal')" aria-label="關閉"><span data-icon="x"></span></button>
       </div>
       <div class="form-group">
         <label for="builtin-pick-start-level">選擇自己的起始程度</label>
@@ -1218,7 +1224,7 @@
     <div class="modal-content builtin-familiar-review-modal-content">
       <div class="modal-header">
         <div class="modal-title">回看已標熟悉的單字</div>
-        <button class="close-btn" onclick="closeModal('builtin-familiar-review-modal')" aria-label="關閉">×</button>
+        <button class="close-btn" onclick="closeModal('builtin-familiar-review-modal')" aria-label="關閉"><span data-icon="x"></span></button>
       </div>
       <div class="builtin-familiar-review-toolbar">
         <label for="builtin-familiar-review-level">Level 篩選</label>
@@ -1239,7 +1245,7 @@
     <div class="modal-content vocab-pick-modal-content">
       <div class="modal-header">
         <div class="modal-title">熟悉度挑選</div>
-        <button class="close-btn" onclick="closeModal('builtin-pick-modal')" aria-label="關閉">×</button>
+        <button class="close-btn" onclick="closeModal('builtin-pick-modal')" aria-label="關閉"><span data-icon="x"></span></button>
       </div>
       <div id="builtin-pick-session"></div>
     </div>
@@ -1249,7 +1255,7 @@
     <div class="modal-content vocab-pick-modal-content">
       <div class="modal-header">
         <div class="modal-title">混成單元</div>
-        <button class="close-btn" onclick="closeBuiltinMixedSession()" aria-label="關閉">×</button>
+        <button class="close-btn" onclick="closeBuiltinMixedSession()" aria-label="關閉"><span data-icon="x"></span></button>
       </div>
       <div id="builtin-mixed-session"></div>
     </div>
@@ -1322,7 +1328,7 @@
     <div class="modal-content">
       <div class="modal-header">
         <div class="modal-title">批次新增單元</div>
-        <button class="close-btn" onclick="closeModal('vocab-batch-add-modal')">X</button>
+        <button class="close-btn" onclick="closeModal('vocab-batch-add-modal')" aria-label="關閉"><span data-icon="x"></span></button>
       </div>
 
       <div class="form-divider"></div>
@@ -1407,7 +1413,7 @@
     <div class="modal-content" style="max-width: 560px; width: 92%;">
       <div class="modal-header">
         <div class="modal-title">單字細節</div>
-        <button class="close-btn" onclick="closeModal('vocab-word-detail-modal')" aria-label="關閉">X</button>
+        <button class="close-btn" onclick="closeModal('vocab-word-detail-modal')" aria-label="關閉"><span data-icon="x"></span></button>
       </div>
       <div id="vocab-word-detail-body"></div>
     </div>
@@ -1418,7 +1424,7 @@
     <div class="modal-content" style="max-width: 560px; width: 90%;">
       <div class="modal-header">
         <div class="modal-title">批次貼上單字</div>
-        <button class="close-btn" onclick="closeModal('vocab-paste-modal')">X</button>
+        <button class="close-btn" onclick="closeModal('vocab-paste-modal')" aria-label="關閉"><span data-icon="x"></span></button>
       </div>
       <p style="font-size: 0.85rem; opacity: 0.75; margin: 8px 0;">
         每行一個單字，欄位用 Tab 或 | 分隔，順序為：單字 | 意思 | 讀音 | 補充。<br>
@@ -1447,7 +1453,7 @@
     <div class="modal-content" style="max-width: 520px; width: 90%;">
       <div class="modal-header">
         <div class="modal-title">AI 掃描設定</div>
-        <button class="close-btn" onclick="closeModal('vocab-scan-settings-modal')">X</button>
+        <button class="close-btn" onclick="closeModal('vocab-scan-settings-modal')" aria-label="關閉"><span data-icon="x"></span></button>
       </div>
       <div class="form-group">
         <label>Google Gemini API Key</label>
@@ -1547,7 +1553,8 @@
       <div class="crt-screen"><canvas class="crt-canvas" id="crt-loader-canvas"></canvas><div class="crt-scan"></div></div>
       <div id="vocab-loading-title" style="margin-top: 14px; font-size: 1rem;">正在透過 AI 辨識單字中...</div>
       <div id="vocab-loading-subtitle" style="margin-top: 6px; font-size: 0.78rem; opacity: 0.6;">通常需要幾秒鐘，請稍候</div>
-      <div class="loading-stripes" role="progressbar" aria-label="載入中"><i></i></div>
+      <div class="loading-stripes" id="vocab-loading-bar" role="progressbar" aria-label="載入中" aria-valuemin="0" aria-valuemax="100"><i id="vocab-loading-fill"></i></div>
+      <div id="vocab-loading-progress" class="loading-progress-text" hidden></div>
     </div>
   </div>
 
@@ -1556,7 +1563,7 @@
     <div class="modal-content" style="max-width: 600px; width: 92%;">
       <div class="modal-header">
         <div class="modal-title">確認匯入單字</div>
-        <button class="close-btn" onclick="closeModal('vocab-scan-modal')">X</button>
+        <button class="close-btn" onclick="closeModal('vocab-scan-modal')" aria-label="關閉"><span data-icon="x"></span></button>
       </div>
       <p style="font-size: 0.82rem; opacity: 0.7; margin: 4px 0 10px;">AI 的辨識可能有誤，請檢查並直接修改；誤抓的字按右上角 ✕ 移除，漏掉的字可以新增空白列。「意思」每一行是一個詞性（例如 n.協定），匯入後會變成各自獨立的意思欄。</p>
       <div id="vocab-scan-list" class="scan-list"></div>
@@ -1573,7 +1580,7 @@
     <div class="modal-content" style="display: flex; flex-direction: column; max-height: 90vh; height: 90vh; max-width: 640px; width: 92%;">
       <div class="modal-header">
         <div class="modal-title" id="mastery-title">標記熟練</div>
-        <button class="close-btn" onclick="closeModal('mastery-modal')">X</button>
+        <button class="close-btn" onclick="closeModal('mastery-modal')" aria-label="關閉"><span data-icon="x"></span></button>
       </div>
       <p style="font-size: 0.8rem; opacity: 0.7; margin: 4px 0 8px;">勾選已經很熟的單字，按「標記為已熟練」：它們會直接進入 FSRS 複習排程，第一次複習排在選定的間隔之後。</p>
       <div style="display: flex; gap: 6px; flex-wrap: wrap; margin-bottom: 8px;">
@@ -1611,7 +1618,7 @@
     <div class="modal-content" style="max-width: 560px; width: 90%;">
       <div class="modal-header">
         <div class="modal-title">單字複習</div>
-        <button class="close-btn" onclick="closeModal('fsrs-modal')">X</button>
+        <button class="close-btn" onclick="closeModal('fsrs-modal')" aria-label="關閉"><span data-icon="x"></span></button>
       </div>
       <p style="font-size: 0.8rem; opacity: 0.7; margin: 8px 0;">
         依 FSRS 記憶曲線，每個單字各自有複習日。到期的單字會列在這裡，選一個單字庫開始複習。
@@ -1638,7 +1645,7 @@
     <div class="modal-content" style="max-width: 560px; width: 90%;">
       <div class="modal-header">
         <div class="modal-title">錯題本</div>
-        <button class="close-btn" onclick="closeModal('wrongbook-modal')">X</button>
+        <button class="close-btn" onclick="closeModal('wrongbook-modal')" aria-label="關閉"><span data-icon="x"></span></button>
       </div>
       <p style="font-size: 0.8rem; opacity: 0.7; margin: 8px 0;">
         答錯的單字會自動記在這裡，之後連續答對 3 次就會自動移出。
@@ -1677,7 +1684,7 @@
     <div class="modal-content" style="max-width: 440px; width: 96%; height: 90vh; height: 90dvh; max-height: 90dvh; display: flex; flex-direction: column; padding: 14px;">
       <div class="modal-header" style="margin-bottom: 10px; flex: 0 0 auto;">
         <div class="modal-title" style="font-size: 1.05rem;">努力紀錄示範</div>
-        <button class="close-btn" onclick="closeModal('effort-demo-modal')" aria-label="關閉">X</button>
+        <button class="close-btn" onclick="closeModal('effort-demo-modal')" aria-label="關閉"><span data-icon="x"></span></button>
       </div>
       <iframe id="effort-demo-frame" title="努力紀錄示範" style="flex: 1; width: 100%; min-height: 0; border: 1px solid var(--border); border-radius: 12px; background: var(--bg);"></iframe>
     </div>
@@ -1688,7 +1695,7 @@
     <div class="modal-content" style="max-width: 520px; width: 94%;">
       <div class="modal-header">
         <div class="modal-title" style="font-size: 1.1rem;">內存／儲存用量（測試）</div>
-        <button class="close-btn" onclick="closeModal('memory-modal')" aria-label="關閉">X</button>
+        <button class="close-btn" onclick="closeModal('memory-modal')" aria-label="關閉"><span data-icon="x"></span></button>
       </div>
       <div id="memory-info-body" style="font-size: 0.8rem; line-height: 1.55;"></div>
       <div style="display: flex; gap: 8px; margin-top: 12px; flex-wrap: wrap;">
@@ -1701,6 +1708,8 @@
   </div>
 
   <script src="js/version.js"></script>
+  <script src="js/release-info.js"></script>
+  <script src="js/release-notes.js"></script>
   <script src="js/fsrs.js"></script>
   <script src="js/config-state.js"></script>
   <script src="js/vocab-fsrs.js"></script>
@@ -1708,6 +1717,7 @@
   <script src="js/main.js"></script>
   <script src="js/vocab-manage.js"></script>
   <script src="js/builtin-browser.js"></script>
+  <script src="js/active-paths.js"></script>
   <script src="js/vocab-picker.js"></script>
   <script src="js/vocab-quiz.js"></script>
   <script src="js/vocab-scan.js"></script>
